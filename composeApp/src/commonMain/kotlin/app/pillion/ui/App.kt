@@ -1,41 +1,43 @@
 package app.pillion.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalUriHandler
-import app.pillion.core.AppInfo
-import app.pillion.core.DashSetup
-import app.pillion.core.DashDpi
-import app.pillion.core.DashMargins
-import app.pillion.core.DashMarginColor
-import app.pillion.core.DashAppCatalog
-import app.pillion.core.DashResolution
-import app.pillion.core.MirrorController
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import app.pillion.core.CastMode
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
+import app.pillion.core.DashAppCatalog
+import app.pillion.core.DashSetup
+import app.pillion.core.MirrorController
 import app.pillion.core.MirrorSettings
 import app.pillion.core.SettingsStore
 import app.pillion.core.ThemeMode
 import app.pillion.core.UpdateChecker
-import app.pillion.core.UpdateInfo
 import app.pillion.core.WifiLink
+import app.pillion.core.display.DashCommandLogEntry
+import app.pillion.core.display.DashContentMode
+import app.pillion.core.display.DisplaySafeArea
+import app.pillion.core.display.JpegEncodingPolicy
+import app.pillion.core.display.MotorcycleFleetRegistry
 import app.pillion.core.headunit.HeadUnitProfile
 import app.pillion.core.headunit.HeadUnitRegistry
+import app.pillion.core.i18n.AppLanguage
+import app.pillion.core.i18n.LocalAppStrings
+import app.pillion.core.i18n.stringsFor
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
-/** The public GitHub repository — shown in-app so anyone can read the source. */
+/** The upstream GitHub repository reference. */
 const val REPO_URL = "https://github.com/alexandrevega/pillion"
 
 /**
- * App entry point: owns the top-level UI state and routes between bike-selection (first run), Home and
- * Settings. The controller is resolved per selected [HeadUnitProfile] via [controllerFor] (DIP), so the
- * shared UI never knows whether it's driving NaviLite (Bluetooth) or SDL (USB).
+ * Top-level Compose root for **Pillion AA** (all-in-one Android Auto + 1:1 native motorcycle dash projection).
+ * Provides bilingual [LocalAppStrings] (`zh-TW` / `en`) and routes cleanly between [HomeScreen] and [SettingsScreen].
  */
 @Composable
 fun App(
@@ -49,143 +51,297 @@ fun App(
     castMode: StateFlow<CastMode> = MutableStateFlow(CastMode.NONE),
     onShareLogs: (() -> Unit)? = null,
     wifiLink: WifiLink? = null,
+    systemIsChinese: Boolean = true,
+    previewImageFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    resolvedViewportFlow: StateFlow<String?> = MutableStateFlow(null),
+    aaStatusTextFlow: StateFlow<String?> = MutableStateFlow(null),
+    accessibilityEnabledFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    homeResetVersionFlow: StateFlow<Long> = MutableStateFlow(0L),
+    dashCommandLogsFlow: StateFlow<List<DashCommandLogEntry>> = MutableStateFlow(emptyList()),
+    onClearDashCommandLogs: (() -> Unit)? = null,
+    onTriggerSimIgnitionOff: (() -> Boolean)? = null,
+    onPreviewTouch: ((action: Int, normX: Float, normY: Float) -> Unit)? = null,
+    onMultiTouch: ((croppedActiveOnly: Boolean, actionCode: Int, actionIndex: Int, pointers: List<Triple<Int, Float, Float>>) -> Unit)? = null,
+    onAaKey: ((keycode: Int) -> Unit)? = null,
+    onSetFullscreenLandscape: ((Boolean) -> Unit)? = null,
+    onLiveSettingsUpdate: ((MirrorSettings) -> Unit)? = null,
+    onOpenAccessibilitySettings: (() -> Unit)? = null,
+    onOpenAaDeveloperSettings: (() -> Unit)? = null,
 ) {
     var themeMode by remember { mutableStateOf(settingsStore?.themeMode() ?: ThemeMode.SYSTEM) }
-    PillionTheme(themeMode) {
-        var selectedBikeId by remember { mutableStateOf(settingsStore?.selectedBikeId()) }
-        var changingBike by remember { mutableStateOf(false) }
-        val profile = selectedBikeId?.let { HeadUnitRegistry.byId(it) }
+    var appLanguage by remember { mutableStateOf(settingsStore?.appLanguage() ?: AppLanguage.SYSTEM) }
+    val strings = remember(appLanguage, systemIsChinese) { stringsFor(appLanguage, systemIsChinese) }
 
-        // First run shows the full onboarding; "Change bike" (from Settings) jumps to the picker.
-        if (profile == null) {
-            OnboardingScreen(
-                profiles = HeadUnitRegistry.all(),
-                onSelect = { p -> settingsStore?.setSelectedBikeId(p.id); selectedBikeId = p.id; changingBike = false },
-                skipIntro = changingBike,
-            )
-            return@PillionTheme
-        }
+    CompositionLocalProvider(LocalAppStrings provides strings) {
+        PillionTheme(themeMode) {
+            val defaultHeadUnit = remember {
+                val savedId = settingsStore?.selectedBikeId() ?: "yamaha-navilite"
+                HeadUnitRegistry.byId(savedId) ?: HeadUnitRegistry.all().first()
+            }
+            val controller = remember(defaultHeadUnit.id) { controllerFor(defaultHeadUnit) }
+            val state by controller.state.collectAsState()
+            val activeMode by castMode.collectAsState()
+            val previewImage by previewImageFlow.collectAsState()
+            val resolvedViewport by resolvedViewportFlow.collectAsState()
+            val aaStatusText by aaStatusTextFlow.collectAsState()
+            val accessibilityEnabled by accessibilityEnabledFlow.collectAsState()
+            val homeResetVersion by homeResetVersionFlow.collectAsState()
+            val dashCommandLogs by dashCommandLogsFlow.collectAsState()
 
-        val controller = remember(profile.id) { controllerFor(profile) }
-        val state by controller.state.collectAsState()
-        val activeMode by castMode.collectAsState()
-        var quality by rememberSaveable { mutableStateOf(40) }
-        var maxFps by rememberSaveable { mutableStateOf(15) }
-        var showSettings by rememberSaveable { mutableStateOf(false) }
-        var showDashOnboarding by rememberSaveable { mutableStateOf(false) }
-        var dashEnabled by remember { mutableStateOf(settingsStore?.dashEnabled() ?: false) }
-        var dashResolution by remember { mutableStateOf(settingsStore?.dashResolution() ?: DashResolution.DEFAULT) }
-        var dashDpi by remember { mutableStateOf(settingsStore?.dashDpi() ?: DashDpi.DEFAULT) }
-        var dashMargins by remember { mutableStateOf(settingsStore?.dashMargins() ?: DashMargins()) }
-        var dashMarginColor by remember { mutableStateOf(settingsStore?.dashMarginColor() ?: DashMarginColor.Black) }
-        var dashAppPackage by remember { mutableStateOf(settingsStore?.dashAppPackage()) }
-        val dashApps = remember(dashAppCatalog) { dashAppCatalog?.availableApps().orEmpty() }
-        var dashStartError by remember { mutableStateOf<String?>(null) }
-        var showDisclaimer by rememberSaveable { mutableStateOf(false) }
-        var acknowledged by rememberSaveable { mutableStateOf(false) }
-        var update by remember { mutableStateOf<UpdateInfo?>(null) }
-        var updateDismissed by rememberSaveable { mutableStateOf(false) }
-        val uriHandler = LocalUriHandler.current
-        val wifiEnabled = wifiLink?.enabled?.collectAsState()?.value ?: false
-        val wifiStatus = wifiLink?.status?.collectAsState()?.value
+            var showSettings by rememberSaveable { mutableStateOf(false) }
 
-        LaunchedEffect(updateChecker) { update = updateChecker?.newerThan(AppInfo.VERSION) }
-        BackHandler(enabled = showSettings || showDashOnboarding) {
-            if (showDashOnboarding) showDashOnboarding = false else showSettings = false
-        }
+            // Automatically navigate back to the clean Home screen whenever projection stops
+            // (user Stop, AA Head Unit Server 5277 shutdown, or vehicle passive disconnect / ignition off)
+            LaunchedEffect(homeResetVersion) {
+                if (homeResetVersion > 0L) {
+                    showSettings = false
+                }
+            }
 
-        if (showDashOnboarding && dashSetup != null) {
-            DashOnboarding(
-                dash = dashSetup,
-                onOptOut = {
-                    dashEnabled = false; settingsStore?.setDashEnabled(false); showDashOnboarding = false
-                },
-                onFinish = {
-                    dashEnabled = true; settingsStore?.setDashEnabled(true); showDashOnboarding = false
-                },
-                onClose = { showDashOnboarding = false },
-            )
-        } else if (showSettings) {
-            SettingsScreen(
-                quality = quality,
-                onQuality = { quality = it },
+            var bikeModelId by remember {
+                mutableStateOf(settingsStore?.bikeModelId() ?: MotorcycleFleetRegistry.YAMAHA_AUTO_NAVILITE.id)
+            }
+            var contentMode by remember {
+                mutableStateOf(settingsStore?.contentMode() ?: DashContentMode.ANDROID_AUTO)
+            }
+            var safeArea by remember {
+                mutableStateOf(settingsStore?.safeArea() ?: DisplaySafeArea())
+            }
+            var aaDpi by remember {
+                mutableStateOf(settingsStore?.aaDpi() ?: MirrorSettings.DEFAULT_AA_DPI)
+            }
+            var staticJpegQuality by remember {
+                mutableStateOf(settingsStore?.staticJpegQuality() ?: JpegEncodingPolicy.DEFAULT_STATIC_HIGH_QUALITY)
+            }
+            var dynamicJpegQuality by remember {
+                mutableStateOf(settingsStore?.dynamicJpegQuality() ?: JpegEncodingPolicy.DEFAULT_FAST_MOTION_QUALITY)
+            }
+            var maxFps by remember {
+                mutableStateOf(settingsStore?.maxFps() ?: 15)
+            }
+            var autoStartAaServer by remember {
+                mutableStateOf(settingsStore?.autoStartAaServer() ?: true)
+            }
+            var autoStopAaServer by remember {
+                mutableStateOf(settingsStore?.autoStopAaServer() ?: true)
+            }
+            var showDashSimOverlay by remember {
+                mutableStateOf(settingsStore?.showDashSimOverlay() ?: true)
+            }
+            var handlebarMediaEnabled by remember {
+                mutableStateOf(settingsStore?.handlebarMediaEnabled() ?: true)
+            }
+            var swapHandlebarMedia by remember {
+                mutableStateOf(settingsStore?.swapHandlebarMedia() ?: false)
+            }
+            var simulatorEnabled by remember {
+                mutableStateOf(settingsStore?.simulatorEnabled() ?: false)
+            }
+            var simulatorHost by remember {
+                mutableStateOf(settingsStore?.simulatorHost() ?: MirrorSettings.DEFAULT_SIMULATOR_HOST)
+            }
+            val simulatorPort = remember {
+                settingsStore?.simulatorPort() ?: MirrorSettings.DEFAULT_SIMULATOR_PORT
+            }
+
+            fun buildSettings(
+                overrideMode: DashContentMode = contentMode,
+                overrideSafeArea: DisplaySafeArea = safeArea,
+                overrideAaDpi: Int = aaDpi,
+                overrideStaticQ: Int = staticJpegQuality,
+                overrideDynamicQ: Int = dynamicJpegQuality,
+                overrideAutoStart: Boolean = autoStartAaServer,
+                overrideAutoStop: Boolean = autoStopAaServer,
+                overrideShowSimOverlay: Boolean = showDashSimOverlay,
+                overrideHandlebarMedia: Boolean = handlebarMediaEnabled,
+                overrideSwapHandlebarMedia: Boolean = swapHandlebarMedia,
+            ): MirrorSettings = MirrorSettings(
+                quality = overrideDynamicQ,
                 maxFps = maxFps,
-                onMaxFps = { maxFps = it },
-                themeMode = themeMode,
-                onThemeMode = { themeMode = it; settingsStore?.setThemeMode(it) },
-                dashSupported = dashSetup != null,
-                dashEnabled = dashEnabled,
-                dashResolution = dashResolution,
-                onDashResolution = {
-                    dashResolution = it
-                    settingsStore?.setDashResolution(it)
-                },
-                dashDpi = dashDpi,
-                onDashDpi = { dashDpi = DashDpi.snap(it); settingsStore?.setDashDpi(dashDpi) },
-                dashMargins = dashMargins,
-                onDashMargins = { dashMargins = DashMargins.clamped(it.left, it.bottom); settingsStore?.setDashMargins(dashMargins) },
-                dashMarginColor = dashMarginColor,
-                onDashMarginColor = { dashMarginColor = it; settingsStore?.setDashMarginColor(it) },
-                dashApps = dashApps,
-                selectedDashApp = dashAppPackage,
-                onDashApp = { dashAppPackage = it; settingsStore?.setDashAppPackage(it); dashStartError = null },
-                onSetUpDash = { showDashOnboarding = true },
-                onDisableDash = { dashEnabled = false; settingsStore?.setDashEnabled(false) },
-                bikeName = profile.displayName,
-                onChangeBike = { showSettings = false; changingBike = true; selectedBikeId = null },
-                update = update,
-                onShareLogs = onShareLogs,
-                wifiSupported = wifiLink != null && profile.requiresUsb,
-                wifiEnabled = wifiEnabled,
-                wifiStatus = wifiStatus,
-                onWifiEnabled = { wifiLink?.setEnabled(it) },
-                onWifiScan = { wifiLink?.scan() },
-                onBack = { showSettings = false },
+                simulatorEnabled = simulatorEnabled,
+                simulatorHost = simulatorHost,
+                simulatorPort = simulatorPort,
+                bikeModelId = bikeModelId,
+                contentMode = overrideMode,
+                safeArea = overrideSafeArea,
+                aaDpi = overrideAaDpi,
+                staticJpegQuality = overrideStaticQ,
+                dynamicJpegQuality = overrideDynamicQ,
+                autoStartAaServer = overrideAutoStart,
+                autoStopAaServer = overrideAutoStop,
+                showDashSimOverlay = overrideShowSimOverlay,
+                handlebarMediaEnabled = overrideHandlebarMedia,
+                swapHandlebarMedia = overrideSwapHandlebarMedia,
             )
-        } else {
-            HomeScreen(
-                state = if (dashStartError != null && activeMode == CastMode.NONE) app.pillion.core.MirrorState.Error(dashStartError!!) else state,
-                bikeName = profile.displayName + when {
-                    !profile.requiresUsb -> " · Bluetooth"
-                    wifiEnabled -> " · Wi-Fi"
-                    else -> " · USB"
-                },
-                update = update,
-                onOpenSettings = { showSettings = true },
-                onStart = {
-                    if (acknowledged) controller.start(MirrorSettings(quality, maxFps, dashResolution))
-                    else showDisclaimer = true
-                },
-                onStop = controller::stop,
-                castMode = activeMode,
-                showDash = onStartDash != null && !profile.requiresUsb,
-                dashReady = dashEnabled,
-                onStartDash = {
-                    if (dashAppPackage == null) {
-                        dashStartError = "Select an app to display in Settings before starting Virtual Display."
-                    } else if (dashApps.none { it.packageName == dashAppPackage }) {
-                        dashStartError = "The selected app is unavailable. Choose another app in Settings."
-                    } else {
-                        dashStartError = null
-                        onStartDash?.invoke(MirrorSettings(quality, maxFps, dashResolution, dashDpi, dashMargins, dashMarginColor))
-                    }
-                },
-                onStopDash = { onStopDash?.invoke() },
-            )
-        }
 
-        if (showDisclaimer) {
-            ExperimentalDialog(onDismiss = {
-                showDisclaimer = false
-                acknowledged = true
-                controller.start(MirrorSettings(quality, maxFps, dashResolution))
-            })
-        } else if (update != null && !updateDismissed) {
-            UpdateDialog(
-                update = update!!,
-                onUpdate = { uriHandler.openUri(update!!.url); updateDismissed = true },
-                onDismiss = { updateDismissed = true },
-            )
+            BackHandler(enabled = showSettings) {
+                showSettings = false
+            }
+
+            val selectedBikeSpec = remember(bikeModelId) {
+                MotorcycleFleetRegistry.byIdOrDefault(bikeModelId)
+            }
+            val bikeDisplayLabel = buildString {
+                append(if (strings.isZh) selectedBikeSpec.nameZhTw else selectedBikeSpec.nameEn)
+                if (simulatorEnabled) {
+                    append(" · Sim ($simulatorHost:$simulatorPort)")
+                } else {
+                    append(" · Bluetooth")
+                }
+            }
+
+            if (showSettings) {
+                SettingsScreen(
+                    appLanguage = appLanguage,
+                    onAppLanguage = {
+                        appLanguage = it
+                        settingsStore?.setAppLanguage(it)
+                    },
+                    themeMode = themeMode,
+                    onThemeMode = {
+                        themeMode = it
+                        settingsStore?.setThemeMode(it)
+                    },
+                    bikeModelId = bikeModelId,
+                    onBikeModelId = {
+                        bikeModelId = it
+                        settingsStore?.setBikeModelId(it)
+                    },
+                    safeArea = safeArea,
+                    onSafeArea = {
+                        val normalized = it.withLeftSafeWidth(it.effectiveLeftSafePx)
+                        safeArea = normalized
+                        settingsStore?.setSafeArea(normalized)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideSafeArea = normalized))
+                        }
+                    },
+                    handlebarMediaEnabled = handlebarMediaEnabled,
+                    onHandlebarMediaEnabled = {
+                        handlebarMediaEnabled = it
+                        settingsStore?.setHandlebarMediaEnabled(it)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideHandlebarMedia = it))
+                        }
+                    },
+                    swapHandlebarMedia = swapHandlebarMedia,
+                    onSwapHandlebarMedia = {
+                        swapHandlebarMedia = it
+                        settingsStore?.setSwapHandlebarMedia(it)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideSwapHandlebarMedia = it))
+                        }
+                    },
+                    aaDpi = aaDpi,
+                    onAaDpi = {
+                        aaDpi = it
+                        settingsStore?.setAaDpi(it)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideAaDpi = it))
+                        }
+                    },
+                    autoStartAaServer = autoStartAaServer,
+                    onAutoStartAaServer = {
+                        autoStartAaServer = it
+                        settingsStore?.setAutoStartAaServer(it)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideAutoStart = it))
+                        }
+                    },
+                    autoStopAaServer = autoStopAaServer,
+                    onAutoStopAaServer = {
+                        autoStopAaServer = it
+                        settingsStore?.setAutoStopAaServer(it)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideAutoStop = it))
+                        }
+                    },
+                    accessibilityEnabled = accessibilityEnabled,
+                    onOpenAccessibilitySettings = { onOpenAccessibilitySettings?.invoke() },
+                    onOpenAaDeveloperSettings = { onOpenAaDeveloperSettings?.invoke() },
+                    staticJpegQuality = staticJpegQuality,
+                    onStaticJpegQuality = {
+                        staticJpegQuality = it
+                        settingsStore?.setStaticJpegQuality(it)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideStaticQ = it))
+                        }
+                    },
+                    dynamicJpegQuality = dynamicJpegQuality,
+                    onDynamicJpegQuality = {
+                        dynamicJpegQuality = it
+                        settingsStore?.setDynamicJpegQuality(it)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideDynamicQ = it))
+                        }
+                    },
+                    maxFps = maxFps,
+                    onMaxFps = {
+                        maxFps = it
+                        settingsStore?.setMaxFps(it)
+                    },
+                    simulatorEnabled = simulatorEnabled,
+                    simulatorHost = simulatorHost,
+                    simulatorPort = simulatorPort,
+                    isSessionActive = activeMode != CastMode.NONE,
+                    onSimulatorEnabled = {
+                        simulatorEnabled = it
+                        settingsStore?.setSimulatorEnabled(it)
+                    },
+                    onSimulatorHost = {
+                        simulatorHost = it
+                        settingsStore?.setSimulatorHost(it)
+                    },
+                    onTriggerSimIgnitionOff = { onTriggerSimIgnitionOff?.invoke() == true },
+                    dashCommandLogs = dashCommandLogs,
+                    onClearDashCommandLogs = onClearDashCommandLogs,
+                    onShareLogs = onShareLogs,
+                    onBack = { showSettings = false },
+                )
+            } else {
+                HomeScreen(
+                    state = state,
+                    castMode = activeMode,
+                    homeResetVersion = homeResetVersion,
+                    bikeSummary = bikeDisplayLabel,
+                    resolvedViewport = resolvedViewport,
+                    aaStatusText = aaStatusText,
+                    contentMode = contentMode,
+                    onContentModeChange = { newMode ->
+                        contentMode = newMode
+                        settingsStore?.setContentMode(newMode)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideMode = newMode))
+                        }
+                    },
+                    safeArea = safeArea,
+                    onSafeAreaChange = { updated ->
+                        val normalized = updated.withLeftSafeWidth(updated.effectiveLeftSafePx)
+                        safeArea = normalized
+                        settingsStore?.setSafeArea(normalized)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideSafeArea = normalized))
+                        }
+                    },
+                    showDashSimOverlay = showDashSimOverlay,
+                    onShowDashSimOverlayChange = { enabled ->
+                        showDashSimOverlay = enabled
+                        settingsStore?.setShowDashSimOverlay(enabled)
+                    },
+                    simulatorEnabled = simulatorEnabled,
+                    onTriggerSimIgnitionOff = onTriggerSimIgnitionOff,
+                    previewImage = previewImage,
+                    onPreviewTouch = onPreviewTouch,
+                    onMultiTouch = onMultiTouch,
+                    onAaKey = onAaKey,
+                    onSetFullscreenLandscape = onSetFullscreenLandscape,
+                    accessibilityEnabled = accessibilityEnabled,
+                    autoStartAaServer = autoStartAaServer,
+                    onOpenSettings = { showSettings = true },
+                    onStart = { controller.start(buildSettings()) },
+                    onStop = { controller.stop() },
+                )
+            }
         }
     }
 }

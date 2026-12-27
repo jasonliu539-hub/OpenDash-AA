@@ -29,15 +29,26 @@ class MirrorEngine(
     private val screen: ScreenSource,
     private val maxFps: Int = 15,
     private val imageType: Int = 3, // NAVIGATION_EXPANDED
-    // VD can start before the bike is powered on; MediaProjection keeps fail-fast semantics.
+    // VD / off-screen AA can start before the bike is powered on; MediaProjection keeps fail-fast semantics.
     private val retryInitialConnection: Boolean = false,
+    // When false (Pillion AA mode), passive peer disconnect (ignition off / EOF) stops immediately without reconnecting.
+    private val reconnectOnDrop: Boolean = true,
+    // Off-screen AA & 1:1 native pipelines have no MediaProjection token deadline: handshake FIRST
+    // so the exact native viewport (480x234 vs 480x240) is configured before rendering frame #1!
+    private val startScreenAfterHandshake: Boolean = false,
+    private val fixedViewportOverride: DashSize? = null,
+    private val onViewportResolved: ((resolved: DashSize, ccuPartNumber: String) -> Unit)? = null,
+    private val onDashCommand: ((serviceType: Int, payload: ByteArray) -> Unit)? = null,
+    private val onPassiveDisconnect: (() -> Unit)? = null,
 ) {
     private val _state = MutableStateFlow<MirrorState>(MirrorState.Idle)
     val state: StateFlow<MirrorState> = _state.asStateFlow()
 
     private val minIntervalMs: Long = if (maxFps in 1..59) 1000L / maxFps else 0L
+    private val writeLock = Any()
     private var job: Job? = null
     @Volatile private var running = false
+    @Volatile private var streamingActive = false
     @Volatile private var lastFrameKb = 0
     private var seq = 1
 
@@ -47,10 +58,14 @@ class MirrorEngine(
         _state.value = MirrorState.Connecting
         job = scope.launch(Dispatchers.Default) {
             try {
-                // Start capture FIRST: a MediaProjection token goes stale if the virtual display
-                // isn't created promptly, so we must not defer it behind the Bluetooth handshake.
-                Logger.d("session: starting screen capture")
-                screen.start()
+                var screenStarted = false
+                if (!startScreenAfterHandshake) {
+                    // Start capture FIRST: a MediaProjection token goes stale if the virtual display
+                    // isn't created promptly, so we must not defer it behind the Bluetooth handshake.
+                    Logger.d("session: starting screen capture")
+                    screen.start()
+                    screenStarted = true
+                }
                 // Reconnect loop: the dash can drop the Bluetooth link on its own (e.g. some dashes
                 // terminate it when the phone locks — HCI peer-terminated), which breaks the RFCOMM
                 // write mid-stream. Rather than failing the whole session, re-open + re-handshake and
@@ -68,10 +83,17 @@ class MirrorEngine(
                         if (!running) break
                         val reader = FrameReader(channel)
                         Logger.d("session: handshake")
-                        val dashSize = performHandshakeWithTimeout(reader)
+                        val handshakeResult = performHandshakeWithPartNumber(reader)
                         if (!running) break
-                        Logger.d("session: dash size ${dashSize.width}x${dashSize.height}")
-                        screen.resizeOutput(dashSize.width, dashSize.height)
+                        val targetSize = fixedViewportOverride ?: handshakeResult.first
+                        Logger.d("session: ccu=${handshakeResult.second} negotiated=${handshakeResult.first.width}x${handshakeResult.first.height} target=${targetSize.width}x${targetSize.height}")
+                        onViewportResolved?.invoke(targetSize, handshakeResult.second)
+                        screen.resizeOutput(targetSize.width, targetSize.height)
+                        if (!screenStarted) {
+                            Logger.d("session: starting native off-screen source at ${targetSize.width}x${targetSize.height}")
+                            screen.start()
+                            screenStarted = true
+                        }
                         if (!connectedOnce && initialFailures > 0) {
                             Logger.d("session: CCU connected after $initialFailures initial failure(s)")
                         }
@@ -80,9 +102,17 @@ class MirrorEngine(
                         Logger.d("session: streaming")
                         streamLoop(reader)
                     } catch (t: Throwable) {
+                        streamingActive = false
                         if (!running) break
                         if (!connectedOnce && !retryInitialConnection) {
                             throw t // normal mirror: first failure remains fatal
+                        }
+                        if (connectedOnce && !reconnectOnDrop) {
+                            Logger.d("session: peer disconnected passively (${t::class.simpleName}: ${t.message}); stopping session without reconnect")
+                            running = false
+                            _state.value = MirrorState.Idle
+                            runCatching { onPassiveDisconnect?.invoke() }
+                            break
                         }
                         if (!connectedOnce) {
                             initialFailures++
@@ -108,6 +138,7 @@ class MirrorEngine(
                 Logger.e("session failed", t)
                 if (running) _state.value = MirrorState.Error(t.message ?: "connection lost")
             } finally {
+                streamingActive = false
                 running = false
                 runCatching { screen.stop() }
                 runCatching { channel.close() }
@@ -120,7 +151,7 @@ class MirrorEngine(
      * a missing ESN_UPDATE / SEC_DATA response. Close RFCOMM from an independent timer:
      * this unblocks read(), allowing the existing reconnect loop to retry authentication.
      */
-    private suspend fun performHandshakeWithTimeout(reader: FrameReader): DashSize = coroutineScope {
+    private suspend fun performHandshakeWithPartNumber(reader: FrameReader): Pair<DashSize, String> = coroutineScope {
         val watchdog = launch(Dispatchers.Default) {
             delay(HANDSHAKE_TIMEOUT_MS)
             if (running) {
@@ -129,7 +160,9 @@ class MirrorEngine(
             }
         }
         try {
-            Handshake(channel, reader).perform()
+            val handshake = Handshake(channel, reader)
+            val size = handshake.perform()
+            size to handshake.lastPartNumber
         } finally {
             watchdog.cancel()
         }
@@ -137,24 +170,55 @@ class MirrorEngine(
 
     fun stop() {
         running = false
+        streamingActive = false
         runCatching { channel.close() } // unblocks the blocking reader
         job = null
         _state.value = MirrorState.Idle
     }
 
+    /**
+     * Simulator-only test hook: asks the remote test receiver (`receiver.py`) over the wire to actively
+     * sever its socket from the receiver side (simulating vehicle ignition-off / Bluetooth drop) WITHOUT
+     * calling [stop] on the sender.
+     */
+    fun requestSimulatorPeerDisconnect(): Boolean {
+        if (!running || !streamingActive) return false
+        return runCatching {
+            val frame = NaviLiteCodec.build(FRAME_TYPE_PHONE, SVC_SIM_IGNITION_OFF, PDT_POINTER, ByteArray(0))
+            synchronized(writeLock) {
+                channel.write(frame)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     private suspend fun streamLoop(reader: FrameReader) = coroutineScope {
-        // FrameReader.next() is blocking I/O: a coroutine timeout around it would not interrupt
-        // the read. Keep a single dedicated reader and let the sender time out on its channel.
+        // FrameReader.next() is blocking I/O: dispatch inbound dashboard button commands immediately
+        // on the reader coroutine and forward only IMAGE_ACK frames to the stop-and-wait sender.
         val incomingFrames = Channel<NaviFrameView>(Channel.BUFFERED)
+        val receiverOutcome = object {
+            @Volatile var closedByPeer: Throwable? = null
+        }
         val receiver = launch(ioDispatcher) {
             try {
-                while (running && isActive) incomingFrames.send(reader.next())
+                while (running && isActive) {
+                    val frame = reader.next()
+                    if (frame.serviceType == ServiceType.IMAGE_ACK) {
+                        incomingFrames.send(frame)
+                    } else {
+                        runCatching { onDashCommand?.invoke(frame.serviceType, frame.payload) }
+                    }
+                }
             } catch (t: Throwable) {
-                if (running) incomingFrames.close(t)
+                if (running) {
+                    receiverOutcome.closedByPeer = t
+                    incomingFrames.close(t)
+                }
             } finally {
                 incomingFrames.close()
             }
         }
+        streamingActive = true
         try {
         // Stop-and-wait: send the freshest frame, then block on its IMAGE_ACK before sending the
         // next, so exactly one frame is ever on the link. A sliding window (sending N+1 before N's
@@ -168,6 +232,7 @@ class MirrorEngine(
         var ackMsMax = 0L
         var consecutiveTimeouts = 0
         while (running) {
+            receiverOutcome.closedByPeer?.let { throw it }
             val jpeg = screen.latestFrame()
             if (jpeg == null) {
                 if (!waitedForFrame) {
@@ -181,6 +246,7 @@ class MirrorEngine(
                 val wait = minIntervalMs - (nowMs() - lastSend)
                 if (wait > 0L) sleepMs(wait)
             }
+            receiverOutcome.closedByPeer?.let { throw it }
             val sentAt = nowMs()
             lastSend = sentAt
             val sentSeq = seq and 0xffff
@@ -189,9 +255,17 @@ class MirrorEngine(
             if (seq == 2) Logger.d("session: first image sent (${jpeg.size} bytes)")
             // Match only this image's ACK. A late or malformed ACK must not unblock a later image,
             // and unrelated messages must not restart the 2-second deadline.
-            val acknowledged = awaitImageAck(incomingFrames, sentSeq, ACK_TIMEOUT_MS) { ignored ->
-                Logger.d("session: ignoring IMAGE_ACK expected=$sentSeq actual=${ignored ?: "malformed"}")
-            }
+            val acknowledged = awaitImageAck(
+                incomingFrames = incomingFrames,
+                expectedSeq = sentSeq,
+                timeoutMs = ACK_TIMEOUT_MS,
+                onIgnoredAck = { ignored ->
+                    Logger.d("session: ignoring IMAGE_ACK expected=$sentSeq actual=${ignored ?: "malformed"}")
+                },
+                onOtherFrame = { frame ->
+                    onDashCommand?.invoke(frame.serviceType, frame.payload)
+                },
+            )
             if (!running) break
             if (!acknowledged) {
                 consecutiveTimeouts++
@@ -220,6 +294,7 @@ class MirrorEngine(
             }
         }
         } finally {
+            streamingActive = false
             // Closing the transport is essential: cancelling a coroutine alone cannot unblock
             // a socket InputStream.read() on all Android Bluetooth implementations.
             runCatching { channel.close() }
@@ -235,14 +310,20 @@ class MirrorEngine(
         payload[2] = ((seq ushr 8) and 0xff).toByte()
         jpeg.copyInto(payload, 3)
         seq++
-        channel.write(NaviLiteCodec.build(FRAME_TYPE_PHONE, ServiceType.IMAGE, PDT_POINTER, payload))
+        val frame = NaviLiteCodec.build(FRAME_TYPE_PHONE, ServiceType.IMAGE, PDT_POINTER, payload)
+        synchronized(writeLock) {
+            channel.write(frame)
+        }
     }
 
-    private companion object {
+    companion object {
+        /** Simulator-only test frame instructing `receiver.py` to close its socket from the peer side. */
+        const val SVC_SIM_IGNITION_OFF = 254
+
         /** Wait between a dropped link and a reconnect attempt (the dash needs a moment to settle). */
-        const val RECONNECT_DELAY_MS = 1500L
-        const val HANDSHAKE_TIMEOUT_MS = 5000L
-        const val ACK_TIMEOUT_MS = 2000L
+        private const val RECONNECT_DELAY_MS = 1500L
+        private const val HANDSHAKE_TIMEOUT_MS = 5000L
+        private const val ACK_TIMEOUT_MS = 2000L
     }
 }
 
@@ -251,6 +332,7 @@ internal suspend fun awaitImageAck(
     incomingFrames: ReceiveChannel<NaviFrameView>,
     expectedSeq: Int,
     timeoutMs: Long,
+    onOtherFrame: (NaviFrameView) -> Unit = {},
     onIgnoredAck: (Int?) -> Unit = {},
 ): Boolean = withTimeoutOrNull(timeoutMs) {
     var matched = false
@@ -259,6 +341,8 @@ internal suspend fun awaitImageAck(
         if (incoming.serviceType == ServiceType.IMAGE_ACK) {
             val actual = imageAckSequence(incoming.payload)
             if (actual == expectedSeq) matched = true else onIgnoredAck(actual)
+        } else {
+            onOtherFrame(incoming)
         }
     }
     matched

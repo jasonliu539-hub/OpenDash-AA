@@ -284,4 +284,89 @@ class MirrorEngineTest {
             sessionJob.cancel()
         }
     }
+
+    @Test
+    fun simulated_ignition_off_peer_eof_stops_immediately_without_reconnecting() {
+        val sessionJob = Job()
+        val handshakeAndAck =
+            NaviLiteCodec.build(6, ServiceType.ESN_UPDATE, 0, byteArrayOf()) +
+            NaviLiteCodec.build(6, ServiceType.SEC_DATA, 1, ByteArray(16) { (it + 1).toByte() }) +
+            NaviLiteCodec.build(6, ServiceType.IMAGE_ACK, 0, byteArrayOf(1, 0))
+
+        val peerChannel = object : ByteChannel {
+            var offset = 0
+            @Volatile var peerClosed = false
+            @Volatile var openCalls = 0
+            @Volatile var receivedSimIgnitionOffWireTrigger = false
+
+            override fun open() {
+                openCalls++
+            }
+            override fun write(bytes: ByteArray) {
+                if (NaviLiteCodec.hasMagicAt(bytes, 0) &&
+                    NaviLiteCodec.serviceTypeAt(bytes, 0) == MirrorEngine.SVC_SIM_IGNITION_OFF
+                ) {
+                    receivedSimIgnitionOffWireTrigger = true
+                    // Receiver actively severs connection (EOF), just like receiver.py / vehicle ignition OFF
+                    peerClosed = true
+                }
+            }
+            override fun read(buffer: ByteArray): Int {
+                if (peerClosed) return -1
+                if (offset < handshakeAndAck.size) {
+                    val n = minOf(buffer.size, handshakeAndAck.size - offset)
+                    handshakeAndAck.copyInto(buffer, 0, offset, offset + n)
+                    offset += n
+                    return n
+                }
+                while (!peerClosed) sleepMs(10)
+                return -1
+            }
+            override fun close() {
+                peerClosed = true
+            }
+        }
+
+        val screen = object : ScreenSource {
+            @Volatile var framesEmitted = 0
+            @Volatile var stopped = false
+            @Volatile var passiveDisconnectNotified = false
+            override fun start() {}
+            override fun latestFrame(): ByteArray? {
+                if (stopped) return null
+                framesEmitted++
+                return if (framesEmitted == 1) byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()) else null
+            }
+            override fun stop() {
+                stopped = true
+            }
+        }
+
+        val engine = MirrorEngine(
+            channel = peerChannel,
+            screen = screen,
+            retryInitialConnection = true,
+            reconnectOnDrop = false,
+            onPassiveDisconnect = { screen.passiveDisconnectNotified = true },
+        )
+
+        try {
+            engine.start(CoroutineScope(sessionJob))
+            assertTrue(awaitMirrorCondition { screen.framesEmitted >= 2 }, "session did not start streaming")
+            assertEquals(1, peerChannel.openCalls)
+
+            // Trigger simulator ignition-off request over the wire (NOT engine.stop()!)
+            assertTrue(engine.requestSimulatorPeerDisconnect(), "failed to send simulator ignition-off wire trigger")
+            assertTrue(awaitMirrorCondition { peerChannel.receivedSimIgnitionOffWireTrigger }, "receiver never saw SVC_SIM_IGNITION_OFF")
+            assertTrue(awaitMirrorCondition { screen.passiveDisconnectNotified && screen.stopped }, "passive disconnect did not stop screen source")
+            assertEquals(MirrorState.Idle, engine.state.value)
+
+            // Wait longer than RECONNECT_DELAY_MS (1500ms) to prove ZERO reconnect attempts happen
+            sleepMs(1700)
+            assertEquals(1, peerChannel.openCalls, "passive ignition-off disconnect must NEVER attempt to reconnect")
+        } finally {
+            engine.stop()
+            sessionJob.cancel()
+        }
+    }
 }

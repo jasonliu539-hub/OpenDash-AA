@@ -1,0 +1,208 @@
+package app.pillion
+
+import app.pillion.core.ByteChannel
+import app.pillion.core.DashSize
+import app.pillion.core.MirrorEngine
+import app.pillion.core.ScreenSource
+import app.pillion.core.display.BikeVendor
+import app.pillion.core.display.DashProtocolKind
+import app.pillion.core.display.DashViewportSpec
+import app.pillion.core.display.DisplaySafeArea
+import app.pillion.core.display.IntPixelRect
+import app.pillion.core.display.MotorcycleFleetRegistry
+import app.pillion.core.display.MotorcycleModelSpec
+import app.pillion.core.display.ViewportResolutionStrategy
+import app.pillion.core.i18n.AppLanguage
+import app.pillion.core.i18n.stringsFor
+import app.pillion.core.nowMs
+import app.pillion.core.sleepMs
+import app.pillion.protocol.NaviLiteCodec
+import app.pillion.protocol.ServiceType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlin.concurrent.Volatile
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class DisplaySafeAreaFleetTest {
+
+    @Test
+    fun usable_content_rect_avoids_yamaha_left_zoom_overlay_and_outer_insets() {
+        val safeArea = DisplaySafeArea(
+            topInset = 4,
+            bottomInset = 6,
+            leftInset = 0,
+            rightInset = 2,
+            leftOverlayExclusionRect = IntPixelRect(0, 52, 54, 182),
+        )
+        val rect = safeArea.usableContentRect(viewportWidth = 480, viewportHeight = 234)
+        assertEquals(54, rect.left)
+        assertEquals(4, rect.top)
+        assertEquals(478, rect.right)
+        assertEquals(228, rect.bottom)
+        assertEquals(424, rect.width)
+        assertEquals(224, rect.height)
+
+        // Visual focal center shifts right so vehicle chevron centers inside unobstructed area
+        val (cx, cy) = safeArea.visualFocalCenterPx(480, 234)
+        assertEquals(54 + 424 / 2, cx)
+        assertEquals(4 + 224 / 2, cy)
+    }
+
+    @Test
+    fun left_safe_area_snaps_within_36_to_64_px_with_2px_step_and_zero_vertical_padding() {
+        assertEquals(54, DisplaySafeArea.DEFAULT_LEFT_SAFE_PX)
+        assertEquals(36, DisplaySafeArea.snapLeftSafePx(20))
+        assertEquals(36, DisplaySafeArea.snapLeftSafePx(36))
+        assertEquals(46, DisplaySafeArea.snapLeftSafePx(45))
+        assertEquals(48, DisplaySafeArea.snapLeftSafePx(48))
+        assertEquals(54, DisplaySafeArea.snapLeftSafePx(54))
+        assertEquals(64, DisplaySafeArea.snapLeftSafePx(64))
+        assertEquals(64, DisplaySafeArea.snapLeftSafePx(90))
+
+        val tuned = DisplaySafeArea().withLeftSafeWidth(46)
+        val rect = tuned.usableContentRect(viewportWidth = 480, viewportHeight = 234)
+        assertEquals(46, tuned.effectiveLeftSafePx)
+        assertEquals(0, tuned.topInset)
+        assertEquals(0, tuned.bottomInset)
+        assertEquals(46, rect.left)
+        assertEquals(0, rect.top)
+        assertEquals(480, rect.right)
+        assertEquals(234, rect.bottom)
+    }
+
+    @Test
+    fun fleet_registry_resolves_xmax_234_and_mt_240_natively_and_accepts_third_party_vendors() {
+        assertEquals(
+            DashViewportSpec.YAMAHA_XMAX_480x234,
+            MotorcycleFleetRegistry.resolveYamahaViewport("006-B3952-03"),
+        )
+        assertEquals(
+            DashViewportSpec.YAMAHA_MT_480x240,
+            MotorcycleFleetRegistry.resolveYamahaViewport("006-B4160-00"),
+        )
+        assertEquals(
+            DashViewportSpec.YAMAHA_MT_480x240,
+            MotorcycleFleetRegistry.resolveYamahaViewport("006-B4920-00"),
+        )
+
+        // Extensibility check: registering a future vendor (e.g. Honda / BMW) works dynamically
+        val futureHonda = MotorcycleModelSpec(
+            id = "honda-tft-test",
+            vendor = BikeVendor.Honda,
+            protocol = DashProtocolKind.ExtensibleCustom,
+            nameZhTw = "Honda 測試車型",
+            nameEn = "Honda Test Model",
+            subtitleZhTw = "800×480 原生面板",
+            subtitleEn = "800×480 Native Panel",
+            viewportStrategy = ViewportResolutionStrategy.Fixed(DashViewportSpec(800, 480)),
+            defaultSafeArea = DisplaySafeArea.NONE,
+        )
+        MotorcycleFleetRegistry.register(futureHonda)
+        assertEquals(futureHonda, MotorcycleFleetRegistry.byIdOrDefault("honda-tft-test"))
+    }
+
+    @Test
+    fun bilingual_strings_resolve_traditional_chinese_and_english_accurately() {
+        val zh = stringsFor(AppLanguage.ZH_TW, systemIsChinese = false)
+        val en = stringsFor(AppLanguage.EN, systemIsChinese = true)
+        val sysZh = stringsFor(AppLanguage.SYSTEM, systemIsChinese = true)
+        val sysEn = stringsFor(AppLanguage.SYSTEM, systemIsChinese = false)
+
+        assertTrue(zh.isZh)
+        assertFalse(en.isZh)
+        assertTrue(sysZh.isZh)
+        assertFalse(sysEn.isZh)
+        assertTrue(zh.btnStartAa.contains("啟動"))
+        assertTrue(en.btnStartAa.contains("Start"))
+    }
+
+    @Test
+    fun handshake_first_configures_xmax_480x234_before_screen_start_and_forwards_handlebar_zoom() {
+        val secDataRaw = "006-B3952-03".encodeToByteArray() + byteArrayOf(1, 2, 3, 4)
+        val secDataPayload = ByteArray(secDataRaw.size) { i -> (secDataRaw[i].toInt() xor 0x0a).toByte() }
+        val inbound =
+            NaviLiteCodec.build(6, ServiceType.ESN_UPDATE, 0, byteArrayOf()) +
+            NaviLiteCodec.build(6, ServiceType.SEC_DATA, 1, secDataPayload) +
+            // Simulate rider pressing Yamaha handlebar [+] zoom (svc 51) before ACK of frame #1
+            NaviLiteCodec.build(6, 51, 0, byteArrayOf()) +
+            NaviLiteCodec.build(6, ServiceType.IMAGE_ACK, 0, byteArrayOf(1, 0))
+
+        var closed = false
+        var offset = 0
+        val channel = object : ByteChannel {
+            override fun open() {}
+            override fun write(bytes: ByteArray) {}
+            override fun read(buffer: ByteArray): Int {
+                if (closed) return -1
+                if (offset < inbound.size) {
+                    val n = minOf(buffer.size, inbound.size - offset)
+                    inbound.copyInto(buffer, 0, offset, offset + n)
+                    offset += n
+                    return n
+                }
+                while (!closed) sleepMs(10)
+                return -1
+            }
+            override fun close() {
+                closed = true
+            }
+        }
+
+        val events = mutableListOf<String>()
+        val probe = object : ScreenSource {
+            @Volatile var startedWidth = 0
+            @Volatile var startedHeight = 0
+            @Volatile var framesRequested = 0
+            @Volatile var resolvedInfo = ""
+            @Volatile var receivedZoomSvc = -1
+            private var w = 480
+            private var h = 240
+            override fun resizeOutput(width: Int, height: Int) {
+                w = width
+                h = height
+                events += "resize:${width}x${height}"
+            }
+            override fun start() {
+                startedWidth = w
+                startedHeight = h
+                events += "start:${w}x${h}"
+            }
+            override fun latestFrame(): ByteArray? {
+                framesRequested++
+                return if (framesRequested == 1) byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()) else null
+            }
+            override fun stop() {}
+        }
+
+        val job = Job()
+        val engine = MirrorEngine(
+            channel = channel,
+            screen = probe,
+            startScreenAfterHandshake = true,
+            onViewportResolved = { size: DashSize, part: String ->
+                probe.resolvedInfo = "${size.width}x${size.height}:$part"
+            },
+            onDashCommand = { svc, _ ->
+                probe.receivedZoomSvc = svc
+            },
+        )
+        try {
+            engine.start(CoroutineScope(job))
+            val deadline = nowMs() + 4000
+            while ((probe.receivedZoomSvc != 51 || probe.framesRequested < 2) && nowMs() < deadline) {
+                sleepMs(15)
+            }
+            assertEquals("480x234:006-B3952-03", probe.resolvedInfo)
+            assertEquals(480, probe.startedWidth)
+            assertEquals(234, probe.startedHeight)
+            assertEquals(listOf("resize:480x234", "start:480x234"), events.take(2))
+            assertEquals(51, probe.receivedZoomSvc)
+        } finally {
+            engine.stop()
+            job.cancel()
+        }
+    }
+}

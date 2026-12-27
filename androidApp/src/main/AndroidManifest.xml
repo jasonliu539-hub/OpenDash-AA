@@ -31,6 +31,7 @@
     <!-- Android 11+ package visibility: SDL's RouterServiceValidator does queryIntentServices() for
          the router action; without this it returns empty -> registration validation fails. -->
     <queries>
+        <package android:name="com.google.android.projection.gearhead" />
         <intent>
             <action android:name="com.smartdevicelink.router.service" />
         </intent>
@@ -58,7 +59,7 @@
 
     <application
         android:name="app.pillion.android.PillionApp"
-        android:label="Pillion"
+        android:label="Pillion AA"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
@@ -66,6 +67,7 @@
         <activity
             android:name="app.pillion.MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -88,6 +90,19 @@
             android:name="app.pillion.android.CaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|connectedDevice" />
+
+        <service
+            android:name="app.pillion.android.aa.AaServerAccessibilityService"
+            android:exported="false"
+            android:label="@string/aa_accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/aa_automator_accessibility" />
+        </service>
 
         <!-- Shares the diagnostic log zip from Settings → "Share diagnostic logs". -->
         <provider

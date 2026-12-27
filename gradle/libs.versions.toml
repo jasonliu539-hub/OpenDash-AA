@@ -1,7 +1,7 @@
 [versions]
 # Single source of truth for the app's user-facing version — read by androidApp's versionName
 # and generated into composeApp's AppInfo actual (library modules have no BuildConfig).
-app-versionName = "0.3.0-alpha"
+app-versionName = "0.4.0-xmax"
 agp = "9.0.1"
 android-compileSdk = "36"
 android-minSdk = "24"
@@ -16,6 +16,7 @@ libadb = "3.1.1"
 # to avoid duplicate classes; we add bcpkix (cert builder) from the same line.
 bouncycastle = "1.81"
 conscrypt = "2.5.3"
+protobuf = "3.25.5"
 # SmartDeviceLink Android — SDL "Path B" (USB/AOA full-motion H.264). Same version sdlprobe proved.
 sdl = "5.8.0"
 # Code coverage for the shared Kotlin (commonTest).
@@ -29,6 +30,7 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 libadb-android = { module = "com.github.MuntashirAkon:libadb-android", version.ref = "libadb" }
 bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk15to18", version.ref = "bouncycastle" }
 conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" }
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 smartdevicelink-android = { module = "com.smartdevicelink:sdl_android", version.ref = "sdl" }
 
 [plugins]

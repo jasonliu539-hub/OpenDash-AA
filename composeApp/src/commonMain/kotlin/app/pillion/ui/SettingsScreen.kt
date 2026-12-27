@@ -1,8 +1,10 @@
 package app.pillion.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -21,9 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -50,67 +52,79 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pillion.core.AppInfo
-import app.pillion.core.DashDpi
-import app.pillion.core.DashMargins
-import app.pillion.core.DashMarginColor
-import app.pillion.core.DashApp
-import app.pillion.core.DashResolution
+import app.pillion.core.MirrorSettings
 import app.pillion.core.ThemeMode
-import app.pillion.core.UpdateInfo
+import app.pillion.core.display.DashCommandLogEntry
+import app.pillion.core.display.DisplaySafeArea
+import app.pillion.core.display.MotorcycleFleetRegistry
+import app.pillion.core.i18n.AppLanguage
+import app.pillion.core.i18n.LocalAppStrings
 import app.pillion.resources.Res
 import app.pillion.resources.app_icon
-import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(
-    quality: Int,
-    onQuality: (Int) -> Unit,
-    maxFps: Int,
-    onMaxFps: (Int) -> Unit,
+    appLanguage: AppLanguage,
+    onAppLanguage: (AppLanguage) -> Unit,
     themeMode: ThemeMode,
     onThemeMode: (ThemeMode) -> Unit,
-    dashSupported: Boolean = false,
-    dashEnabled: Boolean = false,
-    dashResolution: DashResolution = DashResolution.DEFAULT,
-    onDashResolution: (DashResolution) -> Unit = {},
-    dashDpi: Int = DashDpi.DEFAULT,
-    onDashDpi: (Int) -> Unit = {},
-    dashMargins: DashMargins = DashMargins(),
-    onDashMargins: (DashMargins) -> Unit = {},
-    dashMarginColor: DashMarginColor = DashMarginColor.Black,
-    onDashMarginColor: (DashMarginColor) -> Unit = {},
-    dashApps: List<DashApp> = emptyList(),
-    selectedDashApp: String? = null,
-    onDashApp: (String?) -> Unit = {},
-    onSetUpDash: () -> Unit = {},
-    onDisableDash: () -> Unit = {},
-    bikeName: String = "",
-    onChangeBike: () -> Unit = {},
-    update: UpdateInfo?,
-    onShareLogs: (() -> Unit)? = null,
-    wifiSupported: Boolean = false,
-    wifiEnabled: Boolean = false,
-    wifiStatus: String? = null,
-    onWifiEnabled: (Boolean) -> Unit = {},
-    onWifiScan: () -> Unit = {},
+    bikeModelId: String,
+    onBikeModelId: (String) -> Unit,
+    safeArea: DisplaySafeArea,
+    onSafeArea: (DisplaySafeArea) -> Unit,
+    handlebarMediaEnabled: Boolean,
+    onHandlebarMediaEnabled: (Boolean) -> Unit,
+    swapHandlebarMedia: Boolean,
+    onSwapHandlebarMedia: (Boolean) -> Unit,
+    aaDpi: Int,
+    onAaDpi: (Int) -> Unit,
+    autoStartAaServer: Boolean,
+    onAutoStartAaServer: (Boolean) -> Unit,
+    autoStopAaServer: Boolean,
+    onAutoStopAaServer: (Boolean) -> Unit,
+    accessibilityEnabled: Boolean,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenAaDeveloperSettings: () -> Unit,
+    staticJpegQuality: Int,
+    onStaticJpegQuality: (Int) -> Unit,
+    dynamicJpegQuality: Int,
+    onDynamicJpegQuality: (Int) -> Unit,
+    maxFps: Int,
+    onMaxFps: (Int) -> Unit,
+    simulatorEnabled: Boolean,
+    simulatorHost: String,
+    simulatorPort: Int,
+    isSessionActive: Boolean,
+    onSimulatorEnabled: (Boolean) -> Unit,
+    onSimulatorHost: (String) -> Unit,
+    onTriggerSimIgnitionOff: (() -> Boolean)?,
+    dashCommandLogs: List<DashCommandLogEntry>,
+    onClearDashCommandLogs: (() -> Unit)?,
+    onShareLogs: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
-    val uriHandler = LocalUriHandler.current
+    val s = LocalAppStrings.current
+    var choosingBikeModel by remember { mutableStateOf(false) }
+    val currentModel = remember(bikeModelId) { MotorcycleFleetRegistry.byIdOrDefault(bikeModelId) }
+
     Column(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
+        // Top App Bar
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
@@ -121,237 +135,447 @@ internal fun SettingsScreen(
                 )
             }
             Spacer(Modifier.width(4.dp))
-            Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(s.settingsTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
-        if (update != null) {
-            SectionHeader("Updates")
-            SettingsGroup {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(update.version, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "A new version is available",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Button(
-                        onClick = { uriHandler.openUri(update.url) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                    ) {
-                        Text("Get", fontWeight = FontWeight.SemiBold)
+        // 1. Language & Appearance
+        SectionHeader(s.sectionLanguageAndTheme)
+        SettingsGroup {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Text(s.labelLanguage, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    val langs = AppLanguage.entries
+                    langs.forEachIndexed { idx, lang ->
+                        SegmentedButton(
+                            selected = appLanguage == lang,
+                            onClick = { onAppLanguage(lang) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, langs.size),
+                        ) {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.SYSTEM -> s.themeSystem
+                                    AppLanguage.ZH_TW -> "繁體中文"
+                                    AppLanguage.EN -> "English"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
                 }
-                if (update.notes.isNotBlank()) {
-                    GroupDivider()
-                    Text(
-                        update.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp),
+            }
+            GroupDivider()
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Text(s.labelTheme, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    val themes = listOf(
+                        ThemeMode.SYSTEM to s.themeSystem,
+                        ThemeMode.LIGHT to s.themeLight,
+                        ThemeMode.DARK to s.themeDark,
                     )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-        }
-
-        SectionHeader("Appearance")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            val options = listOf(
-                ThemeMode.SYSTEM to "System",
-                ThemeMode.LIGHT to "Light",
-                ThemeMode.DARK to "Dark",
-            )
-            options.forEachIndexed { index, (mode, label) ->
-                SegmentedButton(
-                    selected = themeMode == mode,
-                    onClick = { onThemeMode(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                ) {
-                    Text(label)
+                    themes.forEachIndexed { idx, (mode, label) ->
+                        SegmentedButton(
+                            selected = themeMode == mode,
+                            onClick = { onThemeMode(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, themes.size),
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(24.dp))
-        SectionHeader("Motorcycle")
+        Spacer(Modifier.height(22.dp))
+
+        // 2. Motorcycle Model & OEM Overlay Safe Area (Zero Secondary Scaling)
+        SectionHeader(s.sectionBikeAndVendor)
         SettingsGroup {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onChangeBike).padding(vertical = 14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { choosingBikeModel = true }
+                    .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(bikeName.ifEmpty { "Not selected" }, style = MaterialTheme.typography.bodyLarge)
+                    Text(s.labelSelectBikeModel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        "Tap to switch head unit",
+                        text = if (s.isZh) currentModel.nameZhTw else currentModel.nameEn,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (s.isZh) currentModel.subtitleZhTw else currentModel.subtitleEn,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    "Change",
+                    text = s.btnChange,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            GroupDivider()
+            Text(
+                text = s.labelCanvasGeometryInfo,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            GroupDivider()
+            StepperSliderRow(
+                label = s.labelLeftOverlaySafePx,
+                valueText = "${DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)} px",
+                current = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx),
+                min = DisplaySafeArea.MIN_LEFT_SAFE_PX,
+                max = DisplaySafeArea.MAX_LEFT_SAFE_PX,
+                step = DisplaySafeArea.LEFT_SAFE_STEP_PX,
+                onChange = { onSafeArea(safeArea.withLeftSafeWidth(it)) },
+            )
+        }
+        HintCaption(s.safeAreaHint)
+
+        Spacer(Modifier.height(22.dp))
+
+        // 2b. Left Handlebar Button Media Control (svc 51 / svc 52)
+        SectionHeader(s.sectionHandlebarMedia)
+        SettingsGroup {
+            SwitchRow(
+                title = s.labelEnableHandlebarMedia,
+                subtitle = s.descEnableHandlebarMedia,
+                checked = handlebarMediaEnabled,
+                onCheckedChange = onHandlebarMediaEnabled,
+            )
+            if (handlebarMediaEnabled) {
+                GroupDivider()
+                SwitchRow(
+                    title = s.labelSwapHandlebarMedia,
+                    subtitle = s.descSwapHandlebarMedia,
+                    checked = swapHandlebarMedia,
+                    onCheckedChange = onSwapHandlebarMedia,
                 )
             }
         }
 
-        if (wifiSupported) {
-            Spacer(Modifier.height(24.dp))
-            SectionHeader("Wi-Fi link (experimental)")
-            SettingsGroup {
-                Row(
-                    Modifier.fillMaxWidth().clickable { onWifiEnabled(!wifiEnabled) }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Connect over Wi-Fi", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Use the bike's Wi-Fi instead of the USB cable.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = wifiEnabled, onCheckedChange = onWifiEnabled)
-                }
-                GroupDivider()
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClick = onWifiScan).padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Scan bike Wi-Fi", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            wifiStatus ?: "Not scanned yet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        Spacer(Modifier.height(22.dp))
+
+        // 3. Android Auto Engine & Head Unit Server Automation
+        SectionHeader(s.sectionAaEngine)
+        SettingsGroup {
+            StepperSliderRow(
+                label = s.labelAaDpi,
+                valueText = "$aaDpi DPI (720p)",
+                current = aaDpi,
+                min = MirrorSettings.MIN_AA_DPI,
+                max = MirrorSettings.MAX_AA_DPI,
+                step = 4,
+                onChange = onAaDpi,
+            )
+            GroupDivider()
+            SwitchRow(
+                title = s.labelAutoToggleAaServer,
+                subtitle = s.descAutoToggleAaServer,
+                checked = autoStartAaServer,
+                onCheckedChange = onAutoStartAaServer,
+            )
+            GroupDivider()
+            SwitchRow(
+                title = s.labelAutoStopAaServer,
+                subtitle = s.descAutoStopAaServer,
+                checked = autoStopAaServer,
+                onCheckedChange = onAutoStopAaServer,
+            )
+            GroupDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(s.labelAccessibilityStatus, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Scan",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = if (accessibilityEnabled) s.accessibilityGranted else s.accessibilityNotGranted,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (accessibilityEnabled) Color(0xFF2ED573) else MaterialTheme.colorScheme.error,
                     )
                 }
+                Spacer(Modifier.width(8.dp))
+                if (accessibilityEnabled) {
+                    OutlinedButton(onClick = onOpenAccessibilitySettings, shape = RoundedCornerShape(10.dp)) {
+                        Text(s.btnChange, style = MaterialTheme.typography.labelMedium)
+                    }
+                } else {
+                    Button(onClick = onOpenAccessibilitySettings, shape = RoundedCornerShape(10.dp)) {
+                        Text(s.btnGrantAccessibility, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
-            Text(
-                "Join the bike's Wi-Fi in Android settings first (keep it connected even without internet). " +
-                    "The dash is found automatically; scan only if it doesn't connect (takes a few minutes).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp, top = 8.dp, end = 6.dp),
+            GroupDivider()
+            LinkRow(s.btnOpenAaSettingsManual, onClick = onOpenAaDeveloperSettings)
+        }
+        HintCaption(s.aaDpiHint)
+
+        Spacer(Modifier.height(22.dp))
+
+        // 4. Adaptive Static/Dynamic JPEG & FPS
+        SectionHeader(s.sectionJpegAndFps)
+        SettingsGroup {
+            StepperSliderRow(
+                label = s.labelStaticJpegQuality,
+                valueText = "Q = $staticJpegQuality",
+                current = staticJpegQuality,
+                min = 65,
+                max = 95,
+                step = 1,
+                onChange = onStaticJpegQuality,
+            )
+            GroupDivider()
+            StepperSliderRow(
+                label = s.labelDynamicJpegQuality,
+                valueText = "Q = $dynamicJpegQuality",
+                current = dynamicJpegQuality,
+                min = 30,
+                max = 80,
+                step = 2,
+                onChange = onDynamicJpegQuality,
+            )
+            GroupDivider()
+            StepperSliderRow(
+                label = s.labelMaxFps,
+                valueText = "$maxFps FPS",
+                current = maxFps,
+                min = 5,
+                max = 15,
+                step = 1,
+                onChange = onMaxFps,
             )
         }
+        HintCaption(s.adaptiveJpegHint)
 
-        Spacer(Modifier.height(24.dp))
-        SectionHeader("Mirroring")
+        Spacer(Modifier.height(22.dp))
+
+        // 5. 2026 XMAX Desktop Simulator (receiver.py)
+        SectionHeader(s.sectionSimulator)
         SettingsGroup {
-            SettingSlider("Image quality", "$quality", quality.toFloat(), 10f, 80f) { onQuality(it.roundToInt()) }
-            GroupDivider()
-            SettingSlider("Max frame rate", "$maxFps fps", maxFps.toFloat(), 1f, 15f, steps = 13) { onMaxFps(it.roundToInt()) }
-        }
-        Text(
-            "Higher quality looks sharper but makes the picture less smooth. The FPS cap " +
-                "saves battery and reduces heat.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 6.dp, top = 8.dp, end = 6.dp),
-        )
-
-        if (dashSupported) {
-            Spacer(Modifier.height(24.dp))
-            SectionHeader("Dedicated dash display (experimental)")
-            SettingsGroup {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
+            SwitchRow(
+                title = s.labelConnectPcSimulator,
+                subtitle = s.descConnectPcSimulator,
+                checked = simulatorEnabled,
+                onCheckedChange = onSimulatorEnabled,
+            )
+            if (simulatorEnabled) {
+                GroupDivider()
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    OutlinedTextField(
+                        value = simulatorHost,
+                        onValueChange = onSimulatorHost,
+                        label = { Text("${s.labelSimulatorHost} (Port $simulatorPort)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onSimulatorHost("127.0.0.1") },
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(s.btnPresetUsb, style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            onClick = { onSimulatorHost("10.0.2.2") },
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(s.btnPresetEmulator, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (onTriggerSimIgnitionOff != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { onTriggerSimIgnitionOff() },
+                            enabled = isSessionActive,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(s.btnSimIgnitionOff, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            if (dashEnabled) "On" else "Off",
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            "Keep your nav app on the dash with the phone screen off.",
+                            text = s.descSimIgnitionOff,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (dashEnabled) {
-                        OutlinedButton(onClick = onDisableDash, shape = RoundedCornerShape(12.dp)) { Text("Disable") }
-                    } else {
-                        Button(onClick = onSetUpDash, shape = RoundedCornerShape(12.dp)) { Text("Set up") }
+                }
+            }
+        }
+        HintCaption(s.simulatorHint)
+
+        Spacer(Modifier.height(22.dp))
+
+        // 6. Diagnostics & Real-Bike Handlebar Packet Sniffer
+        SectionHeader(s.sectionDiagnostics)
+        SettingsGroup {
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = s.labelDashPacketSniffer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (dashCommandLogs.isNotEmpty() && onClearDashCommandLogs != null) {
+                        TextButton(onClick = onClearDashCommandLogs) {
+                            Text(s.btnClearPacketLog, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
-                if (dashEnabled) {
-                    GroupDivider()
-                    LinkRow("Re-run setup (after a restart)") { onSetUpDash() }
+                Text(
+                    text = s.descDashPacketSniffer,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0B0F17))
+                        .padding(10.dp),
+                ) {
+                    if (dashCommandLogs.isEmpty()) {
+                        Text(
+                            text = s.emptyDashPacketLog,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color(0xFF94A3B8),
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            dashCommandLogs.take(15).forEach { item ->
+                                Text(
+                                    text = "[${item.timestampText}] svc=${item.serviceId} (${item.payloadSize}B: ${item.payloadHex}) -> ${item.actionSummary}",
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color(0xFF7DD3FC),
+                                )
+                            }
+                        }
+                    }
                 }
-                GroupDivider()
-                DashResolutionSelector(dashResolution, onDashResolution)
-                GroupDivider()
-                DashDpiSelector(dashDpi, onDashDpi)
-                GroupDivider()
-                PixelMarginSelector("Left margin", dashMargins.left, DashMargins.MAX_LEFT) { onDashMargins(dashMargins.copy(left = it)) }
-                GroupDivider()
-                PixelMarginSelector("Bottom margin", dashMargins.bottom, DashMargins.MAX_BOTTOM) { onDashMargins(dashMargins.copy(bottom = it)) }
-                GroupDivider()
-                MarginColorSelector(dashMarginColor, onDashMarginColor)
-                GroupDivider()
-                DashAppSelector(dashApps, selectedDashApp, onDashApp)
             }
-            Text(
-                "Casts the real app to the dash in landscape with the screen off. Run setup once " +
-                    "while Wi-Fi is connected; after that it can start without Wi-Fi until restart.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp, top = 8.dp, end = 6.dp),
-            )
+            GroupDivider()
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(Res.drawable.app_icon),
+                    contentDescription = s.appTitle,
+                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("${s.appTitle} · All-in-One 1:1 Direct", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("v${AppInfo.VERSION} · 160 DPI Native Pipeline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (onShareLogs != null) {
+                GroupDivider()
+                LinkRow(s.labelShareLogs, onClick = onShareLogs)
+            }
         }
 
         Spacer(Modifier.height(24.dp))
-        SectionHeader("About")
-        SettingsGroup {
-            AppRow()
-            GroupDivider()
-            LinkRow("Source code") { uriHandler.openUri(REPO_URL) }
-            GroupDivider()
-            LinkRow("Report an issue") { uriHandler.openUri("$REPO_URL/issues") }
-            GroupDivider()
-            if (onShareLogs != null) {
-                LinkRow("Share diagnostic logs") { onShareLogs() }
-                GroupDivider()
-            }
-            LinkRow("Changelog") { uriHandler.openUri("$REPO_URL/blob/main/CHANGELOG.md") }
-            GroupDivider()
-            LinkRow("Third-party notices") { uriHandler.openUri("$REPO_URL/blob/main/THIRD-PARTY-NOTICES.md") }
-        }
+    }
 
-        Spacer(Modifier.height(28.dp))
-        MadeByCredit { uriHandler.openUri("https://github.com/alexandrevega") }
-        Spacer(Modifier.height(16.dp))
+    if (choosingBikeModel) {
+        val models = remember { MotorcycleFleetRegistry.all() }
+        AlertDialog(
+            onDismissRequest = { choosingBikeModel = false },
+            title = { Text(s.labelSelectBikeModel) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    models.forEachIndexed { idx, spec ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onBikeModelId(spec.id)
+                                    choosingBikeModel = false
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (s.isZh) spec.nameZhTw else spec.nameEn,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (spec.id == bikeModelId) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (spec.id == bikeModelId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = if (s.isZh) spec.subtitleZhTw else spec.subtitleEn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (spec.id == bikeModelId) {
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        if (idx < models.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { choosingBikeModel = false }) {
+                    Text(s.btnCancel)
+                }
+            },
+        )
     }
 }
 
 @Composable
 private fun SectionHeader(text: String) {
     Text(
-        text.uppercase(),
+        text = text.uppercase(),
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 8.dp),
+        letterSpacing = 0.6.sp,
+        modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun HintCaption(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 6.dp, end = 6.dp),
     )
 }
 
@@ -369,271 +593,83 @@ private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun GroupDivider() {
     HorizontalDivider(
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
         modifier = Modifier.padding(vertical = 2.dp),
     )
 }
 
 @Composable
-private fun SettingSlider(
-    label: String,
-    value: String,
-    current: Float,
-    min: Float,
-    max: Float,
-    steps: Int = 0,
-    onChange: (Float) -> Unit,
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
-    Column(Modifier.padding(vertical = 4.dp)) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun StepperSliderRow(
+    label: String,
+    valueText: String,
+    current: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+    onChange: (Int) -> Unit,
+) {
+    val clamped = current.coerceIn(min, max)
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(
-                value,
+                valueText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
             )
-        }
-        Slider(value = current, onValueChange = onChange, valueRange = min..max, steps = steps)
-    }
-}
-
-@Composable
-private fun DashDpiSelector(dpi: Int, onDpi: (Int) -> Unit) {
-    val value = DashDpi.snap(dpi)
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DPI", style = MaterialTheme.typography.bodyLarge)
-            Text("$value dpi", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onDpi(DashDpi.snap(value - DashDpi.STEP)) },
-                enabled = value > DashDpi.MIN, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Remove, contentDescription = "Decrease DPI by 10")
+            IconButton(
+                onClick = { onChange((clamped - step).coerceAtLeast(min)) },
+                enabled = clamped > min,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(Icons.Filled.Remove, contentDescription = "Decrease")
             }
-            Slider(value = value.toFloat(),
-                onValueChange = { onDpi(DashDpi.snap(it.roundToInt())) },
-                valueRange = DashDpi.MIN.toFloat()..DashDpi.MAX.toFloat(),
-                steps = (DashDpi.MAX - DashDpi.MIN) / DashDpi.STEP - 1,
-                modifier = Modifier.weight(1f))
-            IconButton(onClick = { onDpi(DashDpi.snap(value + DashDpi.STEP)) },
-                enabled = value < DashDpi.MAX, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Add, contentDescription = "Increase DPI by 10")
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${DashDpi.MIN} dpi", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${DashDpi.MAX} dpi", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun PixelMarginSelector(label: String, px: Int, maximum: Int, onChange: (Int) -> Unit) {
-    val value = px.coerceIn(0, maximum)
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text("$value px", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onChange((value - 1).coerceAtLeast(0)) }, enabled = value > 0, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Remove, contentDescription = "Decrease $label")
-            }
-            Slider(value = value.toFloat(), onValueChange = { onChange(it.roundToInt().coerceIn(0, maximum)) },
-                valueRange = 0f..maximum.toFloat(), modifier = Modifier.weight(1f))
-            IconButton(onClick = { onChange((value + 1).coerceAtMost(maximum)) }, enabled = value < maximum, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Add, contentDescription = "Increase $label")
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("0 px", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("$maximum px", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-@Composable
-private fun MarginColorSelector(selected: DashMarginColor, onSelect: (DashMarginColor) -> Unit) {
-    var choosing by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable { choosing = true }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Margin color", style = MaterialTheme.typography.bodyLarge)
-            Text(selected.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text("Change", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-    }
-    if (choosing) AlertDialog(onDismissRequest = { choosing = false }, title = { Text("Margin color") },
-        text = { Column { DashMarginColor.values().forEachIndexed { i, option ->
-            Row(Modifier.fillMaxWidth().clickable { onSelect(option); choosing = false }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(option.label, modifier = Modifier.weight(1f))
-                if (selected == option) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            }
-            if (i < DashMarginColor.values().lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-        } } },
-        confirmButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } })
-}
-@Composable
-private fun DashResolutionSelector(
-    selected: DashResolution,
-    onSelect: (DashResolution) -> Unit,
-) {
-    var choosing by remember { mutableStateOf(false) }
-
-    Row(
-        Modifier.fillMaxWidth().clickable { choosing = true }.padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Map layout size", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "${selected.label} — The image always fits the dashboard.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Slider(
+                value = clamped.toFloat(),
+                onValueChange = { raw ->
+                    val snapped = (((raw.roundToInt() - min) + step / 2) / step) * step + min
+                    onChange(snapped.coerceIn(min, max))
+                },
+                valueRange = min.toFloat()..max.toFloat(),
+                modifier = Modifier.weight(1f),
             )
-        }
-        Text(
-            "Change",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-
-    if (choosing) {
-        AlertDialog(
-            onDismissRequest = { choosing = false },
-            title = { Text("Map layout size") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    DashResolution.values().forEachIndexed { index, option ->
-                        ResolutionDialogRow(
-                            option = option,
-                            selected = option == selected,
-                            onClick = {
-                                onSelect(option)
-                                choosing = false
-                            },
-                        )
-                        if (index != DashResolution.values().lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { choosing = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun DashAppSelector(
-    apps: List<DashApp>,
-    selectedPackage: String?,
-    onSelect: (String?) -> Unit,
-) {
-    var choosing by remember { mutableStateOf(false) }
-    val selected = apps.firstOrNull { it.packageName == selectedPackage }
-    Row(
-        Modifier.fillMaxWidth().clickable { choosing = true }.padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("App to display", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                selected?.label ?: if (selectedPackage != null) "Unavailable — select another app" else "Not selected",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Text("Change", style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-    }
-    if (choosing) {
-        AlertDialog(
-            onDismissRequest = { choosing = false },
-            title = { Text("App to display") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (apps.isEmpty()) Text("No launchable applications found.")
-                    apps.forEach { app ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                onSelect(app.packageName)
-                                choosing = false
-                            }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            if (app.packageName == selectedPackage)
-                                Icon(Icons.Filled.Check, contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary)
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } },
-        )
-    }
-}
-
-@Composable
-private fun ResolutionDialogRow(
-    option: DashResolution,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            when (option) {
-                DashResolution.Scale1 -> "${option.label} — Low detail · lower battery"
-                DashResolution.Balanced -> "${option.label} — Recommended"
-                DashResolution.Scale3 -> "${option.label} — High detail · higher battery"
-                else -> option.label
-            },
-            modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
-        if (selected) {
-            Icon(
-                Icons.Filled.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AppRow() {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            painter = painterResource(Res.drawable.app_icon),
-            contentDescription = "Pillion",
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-        )
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text("Pillion", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                "Version ${AppInfo.VERSION}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            IconButton(
+                onClick = { onChange((clamped + step).coerceAtMost(max)) },
+                enabled = clamped < max,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Increase")
+            }
         }
     }
 }
@@ -641,40 +677,16 @@ private fun AppRow() {
 @Composable
 private fun LinkRow(title: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.bodyMedium)
         Icon(
             Icons.AutoMirrored.Filled.OpenInNew,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun MadeByCredit(onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Made with ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(
-            Icons.Filled.Favorite,
-            contentDescription = null,
-            tint = Color(0xFFFF5C8A),
-            modifier = Modifier.size(13.dp),
-        )
-        Text(" by ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            "@alexandrevega",
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

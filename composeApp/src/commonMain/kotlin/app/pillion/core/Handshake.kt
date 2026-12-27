@@ -15,6 +15,9 @@ class Handshake(
     private val channel: ByteChannel,
     private val reader: FrameReader,
 ) {
+    var lastPartNumber: String = ""
+        private set
+
     /** @return the dash image size resolved from the CCU part number (see [NaviLiteDisplay]). */
     fun perform(): DashSize {
         Logger.d("handshake: waiting for ESN_UPDATE")
@@ -24,6 +27,7 @@ class Handshake(
         Logger.d("handshake: waiting for SEC_DATA")
         val secData = awaitService(ServiceType.SEC_DATA)
         val partNumber = Auth.partNumber(secData.payload)
+        lastPartNumber = partNumber
         Logger.d("handshake: SEC_DATA part=$partNumber")
         send(ServiceType.SEC_DATA_ACK, PDT_POINTER, Auth.secDataAckPayload(secData.payload))
         for ((svc, pdt, payload) in SETUP_BURST) send(svc, pdt, payload)

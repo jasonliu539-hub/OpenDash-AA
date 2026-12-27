@@ -12,6 +12,7 @@ val generatedVersionDir = layout.buildDirectory.dir("generated/version/kotlin")
 val generateVersionInfo = tasks.register("generateVersionInfo") {
     val outputDir = generatedVersionDir
     val versionName = libs.versions.app.versionName.get()
+    inputs.property("versionName", versionName)
     outputs.dir(outputDir)
     doLast {
         val file = outputDir.get().file("app/pillion/core/VersionInfo.kt").asFile
@@ -84,6 +85,10 @@ compose.resources {
 // SemVer, controllers). Compose UI, Android-framework services and generated code are excluded because
 // they require an instrumented device, not JVM unit tests — leaving them in would mask real coverage.
 kover {
+    // Windows JVM -javaagent mangles non-ASCII paths (e.g. a non-ASCII path -> ??), crashing test workers.
+    if (projectDir.absolutePath.any { it.code > 127 }) {
+        disable()
+    }
     reports {
         filters {
             excludes {
@@ -95,6 +100,30 @@ kover {
                 )
                 annotatedBy("androidx.compose.runtime.Composable")
             }
+        }
+    }
+}
+
+// On Windows with non-ASCII workspace paths (e.g. a non-ASCII path), Gradle writes UTF-8 @argfiles
+// while java.exe reads @argfiles in the native ANSI codepage, breaking ClassLoader lookups for
+// local build directories. Stage non-ASCII classpath entries into an ASCII temp dir before fork.
+tasks.withType<Test>().configureEach {
+    if (projectDir.absolutePath.any { it.code > 127 }) {
+        val asciiStageRoot = File(System.getProperty("java.io.tmpdir"), "pillion-test-cp/${project.name}")
+        workingDir = asciiStageRoot.apply { mkdirs() }
+        doFirst {
+            asciiStageRoot.deleteRecursively()
+            asciiStageRoot.mkdirs()
+            val mapped = classpath.files.mapIndexed { idx, entry ->
+                if (!entry.exists() || entry.absolutePath.all { it.code <= 127 }) {
+                    entry
+                } else if (entry.isDirectory) {
+                    File(asciiStageRoot, "dir-$idx").also { entry.copyRecursively(it, overwrite = true) }
+                } else {
+                    File(asciiStageRoot, "$idx-${entry.name}").also { entry.copyTo(it, overwrite = true) }
+                }
+            }
+            classpath = files(mapped)
         }
     }
 }
