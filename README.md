@@ -11,6 +11,10 @@
   <img src="https://img.shields.io/badge/license-PolyForm%20NC-blue" alt="PolyForm Noncommercial">
 </p>
 
+> **Fork notice.** This project is a fork of [Pillion](https://github.com/alexandrevega/pillion) by
+> Alexandre Vega and contributors, modified by Jason Liu. Original copyright and the PolyForm
+> Noncommercial License are retained; see [LICENSE.md](LICENSE.md).
+
 > **🚧 Alpha.** Under active development — it works on my MT-07 (2025) but is rough, and the
 > protocol/UI may still change. **iOS is experimental** — it runs via sideload (AltStore/SideStore);
 > see [docs/IOS-SIDELOAD.md](docs/IOS-SIDELOAD.md). Expect bugs, and please
