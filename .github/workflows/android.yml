@@ -1,6 +1,6 @@
 name: Android
 
-# Build + test Android (ubuntu x86) and compile the shared Kotlin for iOS (macOS).
+# Build + test Android (ubuntu x86).
 # Lint is intentionally not a gate (currently red: see #23).
 # NB: must be x86 — AGP 9's aapt2 ships only an x86_64 Linux binary, so ARM runners
 # (ubuntu-*-arm) fail resource processing with "AAPT2 Daemon startup failed".
@@ -61,55 +61,6 @@ jobs:
           path: "**/build/reports/tests/**"
           if-no-files-found: ignore
 
-  ios-compile:
-    # Shared Kotlin must also compile for Kotlin/Native (iOS). Catches JVM-only APIs leaking into
-    # commonMain (e.g. javaClass, Dispatchers.IO) that the Android build happily accepts.
-    # NOTE: no Apple DEV cert / provisioning / TestFlight in CI — distribution is via SideStore
-    # (on-device re-sign). A future IPA job must follow iosApp/build-ipa.sh, NOT just build unsigned:
-    # Xcode build with CODE_SIGNING_ALLOWED=NO, then ad-hoc sign inside-out (appex first) WITH
-    # --entitlements so the App Group survives and the re-signer replaces (not synthesizes) the appex
-    # seal. A fully-unsigned IPA SIGKILLs the broadcast extension and strips the App Group.
-    # This job is Kotlin/Native compile-only and produces no IPA.
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Compile shared Kotlin for iOS simulator
-        run: ./gradlew :composeApp:compileKotlinIosSimulatorArm64 --stacktrace --no-daemon
-
-  release-ipa:
-    # Sideloadable iOS IPA for the release: unsigned Xcode build + ad-hoc inside-out sign WITH
-    # --entitlements (see iosApp/build-ipa.sh) so the App Group survives SideStore re-signing. NOT a
-    # dev-cert/TestFlight build — AltStore/SideStore re-sign on device. Tag-only; published with the APK.
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Install xcodegen
-        run: brew install xcodegen
-      - name: Build sideloadable IPA
-        run: bash iosApp/build-ipa.sh Release
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: pillion-ipa
-          path: iosApp/Pillion.ipa
-          if-no-files-found: error
-
   release:
     # Runs only when a v* tag is pushed, so an alpha is cut deliberately, never on every commit.
     # Builds a RELEASE APK signed with the project cert (pillion-release.jks) from repo secrets, so
@@ -118,7 +69,7 @@ jobs:
     #   ANDROID_KEYSTORE_PASSWORD - store password
     #   ANDROID_KEY_ALIAS         - key alias
     #   ANDROID_KEY_PASSWORD      - key password
-    needs: [build, release-ipa]
+    needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
@@ -167,16 +118,10 @@ jobs:
       - name: Clean up signing material
         if: always()
         run: rm -f pillion-release.jks keystore.properties
-      - name: Download the IPA built on macOS
-        uses: actions/download-artifact@v4
-        with:
-          name: pillion-ipa
-          path: ipa
-      - name: Create GitHub pre-release with the signed APK + sideloadable IPA
+      - name: Create GitHub pre-release with the signed APK
         uses: softprops/action-gh-release@v2
         with:
           prerelease: true
           files: |
             androidApp/build/outputs/apk/release/*.apk
-            ipa/Pillion.ipa
           generate_release_notes: true
