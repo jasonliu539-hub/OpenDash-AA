@@ -119,6 +119,6 @@ First alpha. Android-only; the shared protocol/engine is ready for an iOS target
 - The phone must be mounted in landscape (auto-rotate on) for the map to fill the dash.
 - No iOS build yet.
 
-[Unreleased]: https://github.com/alexandrevega/pillion/compare/v0.2.0-alpha...HEAD
-[0.2.0-alpha]: https://github.com/alexandrevega/pillion/compare/v0.1.0-alpha...v0.2.0-alpha
-[0.1.0-alpha]: https://github.com/alexandrevega/pillion/releases/tag/v0.1.0-alpha
+[Unreleased]: https://github.com/jasonliu539-hub/OpenDash-AA/compare/v0.2.0-alpha...HEAD
+[0.2.0-alpha]: https://github.com/jasonliu539-hub/OpenDash-AA/compare/v0.1.0-alpha...v0.2.0-alpha
+[0.1.0-alpha]: https://github.com/jasonliu539-hub/OpenDash-AA/releases/tag/v0.1.0-alpha

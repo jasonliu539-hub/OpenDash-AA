@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** The upstream GitHub repository reference. */
-const val REPO_URL = "https://github.com/alexandrevega/pillion"
+const val REPO_URL = "https://github.com/jasonliu539-hub/OpenDash-AA"
 
 /**
  * Top-level Compose root for **Pillion AA** (all-in-one Android Auto + 1:1 native motorcycle dash projection).

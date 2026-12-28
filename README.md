@@ -9,8 +9,6 @@
   <img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Android">
   <img src="https://img.shields.io/badge/iOS-experimental-A2AAAD?logo=apple&logoColor=white" alt="iOS experimental">
   <img src="https://img.shields.io/badge/license-PolyForm%20NC-blue" alt="PolyForm Noncommercial">
-  <a href="https://discord.gg/mxNV97QUnB"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Join the Discord"></a>
-  <a href="https://buymeacoffee.com/alexandrevega"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 </p>
 
 > **🚧 Alpha.** Under active development — it works on my MT-07 (2025) but is rough, and the
@@ -88,7 +86,7 @@ A Kotlin Multiplatform + Compose Multiplatform project; the shared code is in `c
 Requires the Android SDK + JDK 17 (or just Android Studio).
 
 ```bash
-git clone https://github.com/alexandrevega/pillion.git
+git clone https://github.com/jasonliu539-hub/OpenDash-AA.git
 cd pillion
 ./gradlew :androidApp:assembleDebug   # -> androidApp/build/outputs/apk/debug/
 ./gradlew :composeApp:testAndroidHostTest   # protocol unit tests (CRC + auth vectors)
