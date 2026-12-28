@@ -52,15 +52,24 @@ class DisplaySafeAreaFleetTest {
     }
 
     @Test
-    fun left_safe_area_snaps_within_36_to_64_px_with_2px_step_and_zero_vertical_padding() {
+    fun left_safe_area_snaps_within_0_to_64_px_with_2px_step_and_zero_vertical_padding() {
         assertEquals(54, DisplaySafeArea.DEFAULT_LEFT_SAFE_PX)
-        assertEquals(36, DisplaySafeArea.snapLeftSafePx(20))
+        assertEquals(0, DisplaySafeArea.snapLeftSafePx(-10))
+        assertEquals(0, DisplaySafeArea.snapLeftSafePx(0))
+        assertEquals(20, DisplaySafeArea.snapLeftSafePx(20))
         assertEquals(36, DisplaySafeArea.snapLeftSafePx(36))
         assertEquals(46, DisplaySafeArea.snapLeftSafePx(45))
         assertEquals(48, DisplaySafeArea.snapLeftSafePx(48))
         assertEquals(54, DisplaySafeArea.snapLeftSafePx(54))
         assertEquals(64, DisplaySafeArea.snapLeftSafePx(64))
         assertEquals(64, DisplaySafeArea.snapLeftSafePx(90))
+
+        val fullMap = DisplaySafeArea().withLeftSafeWidth(0)
+        val fullRect = fullMap.usableContentRect(viewportWidth = 480, viewportHeight = 234)
+        assertEquals(0, fullMap.effectiveLeftSafePx)
+        assertEquals(0, fullRect.left)
+        assertEquals(480, fullRect.width)
+        assertEquals(234, fullRect.height)
 
         val tuned = DisplaySafeArea().withLeftSafeWidth(46)
         val rect = tuned.usableContentRect(viewportWidth = 480, viewportHeight = 234)

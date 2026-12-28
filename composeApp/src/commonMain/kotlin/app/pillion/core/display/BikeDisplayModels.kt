@@ -75,7 +75,7 @@ data class DisplaySafeArea(
         const val DEFAULT_BOTTOM_INSET = 0
         const val DEFAULT_LEFT_INSET = 0
         const val DEFAULT_RIGHT_INSET = 0
-        const val MIN_LEFT_SAFE_PX = 36
+        const val MIN_LEFT_SAFE_PX = 0
         const val MAX_LEFT_SAFE_PX = 64
         const val LEFT_SAFE_STEP_PX = 2
         const val DEFAULT_LEFT_SAFE_PX = 54

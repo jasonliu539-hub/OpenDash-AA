@@ -391,18 +391,7 @@ class CaptureService : Service() {
         val rawLeft = intent?.getIntExtra(EXTRA_SAFE_LEFT_PX, DisplaySafeArea.DEFAULT_LEFT_SAFE_PX)
             ?: DisplaySafeArea.DEFAULT_LEFT_SAFE_PX
         val leftPx = DisplaySafeArea.snapLeftSafePx(rawLeft)
-        return DisplaySafeArea(
-            topInset = 0,
-            bottomInset = 0,
-            leftInset = 0,
-            rightInset = 0,
-            leftOverlayExclusionRect = IntPixelRect(
-                left = 0,
-                top = DisplaySafeArea.DEFAULT_OVERLAY_TOP,
-                right = leftPx,
-                bottom = DisplaySafeArea.DEFAULT_OVERLAY_BOTTOM,
-            ),
-        )
+        return DisplaySafeArea.NONE.withLeftSafeWidth(leftPx)
     }
 
     private fun extractJpegPolicy(intent: Intent?): JpegEncodingPolicy {

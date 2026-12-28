@@ -893,7 +893,7 @@ internal class LocalAaClient(
             .setHeadUnitModel("Pillion AA Direct")
             .setHeadUnitSoftwareBuild("1")
             .setHeadUnitSoftwareVersion("1.0.0")
-            .setDriverPosition(Control.DriverPosition.DRIVER_POSITION_LEFT)
+            .setDriverPosition(Control.DriverPosition.DRIVER_POSITION_RIGHT)
             .setCanPlayNativeMediaDuringVr(false)
             .setHideProjectedClock(false)
             .setSessionConfiguration(0)

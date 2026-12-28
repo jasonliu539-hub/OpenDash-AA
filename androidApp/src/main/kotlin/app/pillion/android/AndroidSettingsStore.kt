@@ -120,18 +120,7 @@ class AndroidSettingsStore(context: Context) : SettingsStore {
     override fun safeArea(): DisplaySafeArea {
         val rawLeft = prefs.getInt(KEY_SAFE_LEFT_PX, DisplaySafeArea.DEFAULT_LEFT_SAFE_PX)
         val leftSafe = DisplaySafeArea.snapLeftSafePx(rawLeft)
-        return DisplaySafeArea(
-            topInset = 0,
-            bottomInset = 0,
-            leftInset = 0,
-            rightInset = 0,
-            leftOverlayExclusionRect = IntPixelRect(
-                left = 0,
-                top = DisplaySafeArea.DEFAULT_OVERLAY_TOP,
-                right = leftSafe,
-                bottom = DisplaySafeArea.DEFAULT_OVERLAY_BOTTOM,
-            ),
-        )
+        return DisplaySafeArea.NONE.withLeftSafeWidth(leftSafe)
     }
 
     override fun setSafeArea(safeArea: DisplaySafeArea) {
