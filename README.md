@@ -2,7 +2,7 @@
   <img src="art/icon.png" alt="Pillion logo" width="150" height="150">
 </p>
 
-<h1 align="center">Pillion</h1>
+<h1 align="center">OpenDash-AA</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="alpha">
