@@ -48,5 +48,5 @@ example:
 - NMAX (same scooter CCU as the XMAX)
 
 **More reports welcome.** If you've tried Pillion on your bike — working or not — please open an
-[issue](../../issues) or post in the [Discord](https://discord.gg/mxNV97QUnB) with your model, phone
+[issue](../../issues) with your model, phone
 / OS, and result (and fps if it streams). It helps everyone.

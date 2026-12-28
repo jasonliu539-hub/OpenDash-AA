@@ -114,8 +114,7 @@ purposes. Commercial use requires a separate license. This is a hobby / interope
 
 ## Community
 
-Questions, setup help, or a compatibility report? **[Join the Discord](https://discord.gg/mxNV97QUnB)** 💬
-— there's a support forum, bike-specific roles, and release announcements.
+Questions, setup help, or a compatibility report? Please open an [issue](../../issues).
 
 ## Contributing
 
