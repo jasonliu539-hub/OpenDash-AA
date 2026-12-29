@@ -28,9 +28,9 @@
 Waze, Google Maps, or anything else on the bike's built-in display instead of being limited to
 Garmin StreetCross.
 
-Pillion is an independent, reverse-engineered implementation of the **NaviLite** protocol (the same
-protocol Garmin StreetCross uses to project navigation to the dash), built for interoperability. It
-is **not** affiliated with, authorized by, or endorsed by Yamaha or Garmin.
+OpenDash-AA is an independent, open-source implementation of a **NaviLite**-compatible protocol,
+built for interoperability. It is **not** affiliated with, authorized by, or endorsed by Yamaha or
+Garmin.
 
 > **Measured:** ~**14–15 fps** at 480×240 over Bluetooth on a Yamaha MT-07 (2025). Smooth enough to
 > follow a moving map.
