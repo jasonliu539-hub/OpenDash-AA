@@ -96,6 +96,7 @@ private const val TOUCH_ACTION_POINTER_UP = 6
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeScreen(
+    isDevBuild: Boolean = false,
     state: MirrorState,
     castMode: CastMode,
     homeResetVersion: Long = 0L,
@@ -261,7 +262,7 @@ internal fun HomeScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
-                if (!resolvedViewport.isNullOrBlank()) {
+                if (isDevBuild && !resolvedViewport.isNullOrBlank()) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = resolvedViewport,
@@ -275,24 +276,25 @@ internal fun HomeScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // 2. Output Mode Segmented Selector (Android Auto vs 1:1 Calibration Grid)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val modes = listOf(
-                DashContentMode.ANDROID_AUTO to s.modeAndroidAuto,
-                DashContentMode.CALIBRATION_GRID to s.modeCalibration,
-            )
-            modes.forEachIndexed { idx, (mode, label) ->
-                SegmentedButton(
-                    selected = contentMode == mode,
-                    onClick = { onContentModeChange(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
-                ) {
-                    Text(label, fontWeight = FontWeight.SemiBold)
+        // 2. Output Mode Segmented Selector (Android Auto vs 1:1 Calibration Grid — Dev only)
+        if (isDevBuild) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                val modes = listOf(
+                    DashContentMode.ANDROID_AUTO to s.modeAndroidAuto,
+                    DashContentMode.CALIBRATION_GRID to s.modeCalibration,
+                )
+                modes.forEachIndexed { idx, (mode, label) ->
+                    SegmentedButton(
+                        selected = contentMode == mode,
+                        onClick = { onContentModeChange(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
+                    ) {
+                        Text(label, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
+            Spacer(Modifier.height(10.dp))
         }
-
-        Spacer(Modifier.height(10.dp))
 
         // 3. Scrollable Center Content (verticalScroll disabled while finger is touching AA canvas!)
         Column(
@@ -354,7 +356,7 @@ internal fun HomeScreen(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
-                        if (!showDashSimOverlay && contentMode == DashContentMode.ANDROID_AUTO && safeArea.effectiveLeftSafePx > 0) {
+                        if (isDevBuild && !showDashSimOverlay && contentMode == DashContentMode.ANDROID_AUTO && safeArea.effectiveLeftSafePx > 0) {
                             Spacer(Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -372,99 +374,101 @@ internal fun HomeScreen(
                         }
                     }
 
-                    // Pure-UI Simulated Yamaha 480x272 Bezel Toggle + Live Left Safe-Area Quick Stepper (36~64 px, step 2)
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
+                    // Pure-UI Simulated Yamaha 480x272 Bezel Toggle + Live Left Safe-Area Quick Stepper (Dev only)
+                    if (isDevBuild) {
+                        Spacer(Modifier.height(6.dp))
                         Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onShowDashSimOverlayChange?.invoke(!showDashSimOverlay) }
-                                .padding(end = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Switch(
-                                checked = showDashSimOverlay,
-                                onCheckedChange = { onShowDashSimOverlayChange?.invoke(it) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = s.labelShowDashSimOverlay,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-
-                        if (onSafeAreaChange != null) {
-                            val curLeft = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surface,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onShowDashSimOverlayChange?.invoke(!showDashSimOverlay) }
+                                    .padding(end = 6.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                Switch(
+                                    checked = showDashSimOverlay,
+                                    onCheckedChange = { onShowDashSimOverlayChange?.invoke(it) },
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = s.labelShowDashSimOverlay,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+
+                            if (onSafeAreaChange != null) {
+                                val curLeft = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surface,
                                 ) {
-                                    Text(
-                                        text = " − ",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (curLeft > DisplaySafeArea.MIN_LEFT_SAFE_PX) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                        },
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable(enabled = curLeft > DisplaySafeArea.MIN_LEFT_SAFE_PX) {
-                                                onSafeAreaChange(
-                                                    safeArea.withLeftSafeWidth(curLeft - DisplaySafeArea.LEFT_SAFE_STEP_PX),
-                                                )
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    )
-                                    Text(
-                                        text = "${curLeft}px",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 4.dp),
-                                    )
-                                    Text(
-                                        text = " + ",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (curLeft < DisplaySafeArea.MAX_LEFT_SAFE_PX) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                        },
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable(enabled = curLeft < DisplaySafeArea.MAX_LEFT_SAFE_PX) {
-                                                onSafeAreaChange(
-                                                    safeArea.withLeftSafeWidth(curLeft + DisplaySafeArea.LEFT_SAFE_STEP_PX),
-                                                )
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = " − ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (curLeft > DisplaySafeArea.MIN_LEFT_SAFE_PX) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                            },
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable(enabled = curLeft > DisplaySafeArea.MIN_LEFT_SAFE_PX) {
+                                                    onSafeAreaChange(
+                                                        safeArea.withLeftSafeWidth(curLeft - DisplaySafeArea.LEFT_SAFE_STEP_PX),
+                                                    )
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        )
+                                        Text(
+                                            text = "${curLeft}px",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 4.dp),
+                                        )
+                                        Text(
+                                            text = " + ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (curLeft < DisplaySafeArea.MAX_LEFT_SAFE_PX) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                            },
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable(enabled = curLeft < DisplaySafeArea.MAX_LEFT_SAFE_PX) {
+                                                    onSafeAreaChange(
+                                                        safeArea.withLeftSafeWidth(curLeft + DisplaySafeArea.LEFT_SAFE_STEP_PX),
+                                                    )
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (contentMode == DashContentMode.ANDROID_AUTO && !aaStatusText.isNullOrBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = aaStatusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
+                        if (contentMode == DashContentMode.ANDROID_AUTO && !aaStatusText.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = aaStatusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
 
@@ -589,8 +593,8 @@ internal fun HomeScreen(
                         }
                     }
 
-                    // Simulator / Test Page "Simulate Ignition Off" Button (triggers receiver-side TCP EOF, NOT sender Stop!)
-                    if (simulatorEnabled && isActive && onTriggerSimIgnitionOff != null) {
+                    // Simulator / Test Page "Simulate Ignition Off" Button (Dev only)
+                    if (isDevBuild && simulatorEnabled && isActive && onTriggerSimIgnitionOff != null) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = { onTriggerSimIgnitionOff() },

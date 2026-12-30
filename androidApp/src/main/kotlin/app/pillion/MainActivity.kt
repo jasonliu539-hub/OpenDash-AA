@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 onShareLogs = { DiagnosticLogs.share(this) },
                 wifiLink = wifiLink,
                 systemIsChinese = systemIsZh,
+                isDevBuild = BuildConfig.IS_DEV_BUILD,
                 previewImageFlow = previewImageFlow,
                 resolvedViewportFlow = CaptureService.resolvedViewport,
                 aaStatusTextFlow = CaptureService.aaStatusText,

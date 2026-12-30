@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(
+    isDevBuild: Boolean = false,
     appLanguage: AppLanguage,
     onAppLanguage: (AppLanguage) -> Unit,
     themeMode: ThemeMode,
@@ -97,6 +98,7 @@ internal fun SettingsScreen(
     onStaticJpegQuality: (Int) -> Unit,
     dynamicJpegQuality: Int,
     onDynamicJpegQuality: (Int) -> Unit,
+    onQualityPreset: ((staticQ: Int, dynamicQ: Int) -> Unit)? = null,
     maxFps: Int,
     onMaxFps: (Int) -> Unit,
     simulatorEnabled: Boolean,
@@ -221,25 +223,29 @@ internal fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            GroupDivider()
-            Text(
-                text = s.labelCanvasGeometryInfo,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            GroupDivider()
-            StepperSliderRow(
-                label = s.labelLeftOverlaySafePx,
-                valueText = "${DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)} px",
-                current = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx),
-                min = DisplaySafeArea.MIN_LEFT_SAFE_PX,
-                max = DisplaySafeArea.MAX_LEFT_SAFE_PX,
-                step = DisplaySafeArea.LEFT_SAFE_STEP_PX,
-                onChange = { onSafeArea(safeArea.withLeftSafeWidth(it)) },
-            )
+            if (isDevBuild) {
+                GroupDivider()
+                Text(
+                    text = s.labelCanvasGeometryInfo,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                GroupDivider()
+                StepperSliderRow(
+                    label = s.labelLeftOverlaySafePx,
+                    valueText = "${DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)} px",
+                    current = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx),
+                    min = DisplaySafeArea.MIN_LEFT_SAFE_PX,
+                    max = DisplaySafeArea.MAX_LEFT_SAFE_PX,
+                    step = DisplaySafeArea.LEFT_SAFE_STEP_PX,
+                    onChange = { onSafeArea(safeArea.withLeftSafeWidth(it)) },
+                )
+            }
         }
-        HintCaption(s.safeAreaHint)
+        if (isDevBuild) {
+            HintCaption(s.safeAreaHint)
+        }
 
         Spacer(Modifier.height(22.dp))
 
@@ -268,16 +274,18 @@ internal fun SettingsScreen(
         // 3. Android Auto Engine & Head Unit Server Automation
         SectionHeader(s.sectionAaEngine)
         SettingsGroup {
-            StepperSliderRow(
-                label = s.labelAaDpi,
-                valueText = "$aaDpi DPI (720p)",
-                current = aaDpi,
-                min = MirrorSettings.MIN_AA_DPI,
-                max = MirrorSettings.MAX_AA_DPI,
-                step = 4,
-                onChange = onAaDpi,
-            )
-            GroupDivider()
+            if (isDevBuild) {
+                StepperSliderRow(
+                    label = s.labelAaDpi,
+                    valueText = "$aaDpi DPI (720p)",
+                    current = aaDpi,
+                    min = MirrorSettings.MIN_AA_DPI,
+                    max = MirrorSettings.MAX_AA_DPI,
+                    step = 4,
+                    onChange = onAaDpi,
+                )
+                GroupDivider()
+            }
             SwitchRow(
                 title = s.labelAutoToggleAaServer,
                 subtitle = s.descAutoToggleAaServer,
@@ -318,165 +326,229 @@ internal fun SettingsScreen(
             GroupDivider()
             LinkRow(s.btnOpenAaSettingsManual, onClick = onOpenAaDeveloperSettings)
         }
-        HintCaption(s.aaDpiHint)
-
-        Spacer(Modifier.height(22.dp))
-
-        // 4. Adaptive Static/Dynamic JPEG & FPS
-        SectionHeader(s.sectionJpegAndFps)
-        SettingsGroup {
-            StepperSliderRow(
-                label = s.labelStaticJpegQuality,
-                valueText = "Q = $staticJpegQuality",
-                current = staticJpegQuality,
-                min = 65,
-                max = 95,
-                step = 1,
-                onChange = onStaticJpegQuality,
-            )
-            GroupDivider()
-            StepperSliderRow(
-                label = s.labelDynamicJpegQuality,
-                valueText = "Q = $dynamicJpegQuality",
-                current = dynamicJpegQuality,
-                min = 30,
-                max = 80,
-                step = 2,
-                onChange = onDynamicJpegQuality,
-            )
-            GroupDivider()
-            StepperSliderRow(
-                label = s.labelMaxFps,
-                valueText = "$maxFps FPS",
-                current = maxFps,
-                min = 5,
-                max = 15,
-                step = 1,
-                onChange = onMaxFps,
-            )
+        if (isDevBuild) {
+            HintCaption(s.aaDpiHint)
         }
-        HintCaption(s.adaptiveJpegHint)
 
         Spacer(Modifier.height(22.dp))
 
-        // 5. 2026 XMAX Desktop Simulator (receiver.py)
-        SectionHeader(s.sectionSimulator)
-        SettingsGroup {
-            SwitchRow(
-                title = s.labelConnectPcSimulator,
-                subtitle = s.descConnectPcSimulator,
-                checked = simulatorEnabled,
-                onCheckedChange = onSimulatorEnabled,
-            )
-            if (simulatorEnabled) {
+        if (isDevBuild) {
+            // 4. Adaptive Static/Dynamic JPEG & FPS (Dev only)
+            SectionHeader(s.sectionJpegAndFps)
+            SettingsGroup {
+                StepperSliderRow(
+                    label = s.labelStaticJpegQuality,
+                    valueText = "Q = $staticJpegQuality",
+                    current = staticJpegQuality,
+                    min = 65,
+                    max = 95,
+                    step = 1,
+                    onChange = onStaticJpegQuality,
+                )
                 GroupDivider()
-                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                    OutlinedTextField(
-                        value = simulatorHost,
-                        onValueChange = onSimulatorHost,
-                        label = { Text("${s.labelSimulatorHost} (Port $simulatorPort)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { onSimulatorHost("127.0.0.1") },
-                            shape = RoundedCornerShape(10.dp),
-                        ) {
-                            Text(s.btnPresetUsb, style = MaterialTheme.typography.labelMedium)
-                        }
-                        OutlinedButton(
-                            onClick = { onSimulatorHost("10.0.2.2") },
-                            shape = RoundedCornerShape(10.dp),
-                        ) {
-                            Text(s.btnPresetEmulator, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    if (onTriggerSimIgnitionOff != null) {
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { onTriggerSimIgnitionOff() },
-                            enabled = isSessionActive,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(s.btnSimIgnitionOff, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = s.descSimIgnitionOff,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                StepperSliderRow(
+                    label = s.labelDynamicJpegQuality,
+                    valueText = "Q = $dynamicJpegQuality",
+                    current = dynamicJpegQuality,
+                    min = 30,
+                    max = 80,
+                    step = 2,
+                    onChange = onDynamicJpegQuality,
+                )
+                GroupDivider()
+                StepperSliderRow(
+                    label = s.labelMaxFps,
+                    valueText = "$maxFps FPS",
+                    current = maxFps,
+                    min = 5,
+                    max = 15,
+                    step = 1,
+                    onChange = onMaxFps,
+                )
+            }
+            HintCaption(s.adaptiveJpegHint)
+
+            Spacer(Modifier.height(22.dp))
+        } else {
+            // 4. Simple 3-tier Image Quality Preset (Standard edition)
+            val selectedTier = when {
+                staticJpegQuality <= 78 -> 0 // Smooth
+                staticJpegQuality >= 91 -> 2 // High
+                else -> 1 // Balanced (default 88 / 48)
+            }
+            val tierLabels = if (s.isZh) {
+                listOf("流暢", "均衡", "高畫質")
+            } else {
+                listOf("Smooth", "Balanced", "High")
+            }
+            val tierHint = if (s.isZh) {
+                when (selectedTier) {
+                    0 -> "優先提升 FPS（檔案較小，適合同時連藍牙耳機聽歌）"
+                    2 -> "優先畫面與路名清晰度（單幀較大，FPS 會略降）"
+                    else -> "預設建議：兼顧導航字體清晰度與流暢度"
+                }
+            } else {
+                when (selectedTier) {
+                    0 -> "Prioritizes higher FPS (smaller frames, ideal with a Bluetooth headset)"
+                    2 -> "Prioritizes maximum sharpness (larger frames, slightly lower FPS)"
+                    else -> "Recommended default: balanced clarity and smoothness"
                 }
             }
-        }
-        HintCaption(s.simulatorHint)
-
-        Spacer(Modifier.height(22.dp))
-
-        // 6. Diagnostics & Real-Bike Handlebar Packet Sniffer
-        SectionHeader(s.sectionDiagnostics)
-        SettingsGroup {
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = s.labelDashPacketSniffer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (dashCommandLogs.isNotEmpty() && onClearDashCommandLogs != null) {
-                        TextButton(onClick = onClearDashCommandLogs) {
-                            Text(s.btnClearPacketLog, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-                Text(
-                    text = s.descDashPacketSniffer,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0B0F17))
-                        .padding(10.dp),
-                ) {
-                    if (dashCommandLogs.isEmpty()) {
-                        Text(
-                            text = s.emptyDashPacketLog,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = Color(0xFF94A3B8),
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            dashCommandLogs.take(15).forEach { item ->
-                                Text(
-                                    text = "[${item.timestampText}] svc=${item.serviceId} (${item.payloadSize}B: ${item.payloadHex}) -> ${item.actionSummary}",
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = Color(0xFF7DD3FC),
-                                )
+            SectionHeader(if (s.isZh) "畫面品質" else "Image Quality")
+            SettingsGroup {
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        tierLabels.forEachIndexed { idx, label ->
+                            SegmentedButton(
+                                selected = selectedTier == idx,
+                                onClick = {
+                                    val (sq, dq) = when (idx) {
+                                        0 -> 72 to 38
+                                        2 -> 94 to 68
+                                        else -> 88 to 48
+                                    }
+                                    if (onQualityPreset != null) {
+                                        onQualityPreset(sq, dq)
+                                    } else {
+                                        onStaticJpegQuality(sq)
+                                        onDynamicJpegQuality(dq)
+                                    }
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(idx, tierLabels.size),
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
             }
-            GroupDivider()
+            HintCaption(tierHint)
+
+            Spacer(Modifier.height(22.dp))
+        }
+
+        if (isDevBuild) {
+            // 5. 2026 XMAX Desktop Simulator (receiver.py — Dev only)
+            SectionHeader(s.sectionSimulator)
+            SettingsGroup {
+                SwitchRow(
+                    title = s.labelConnectPcSimulator,
+                    subtitle = s.descConnectPcSimulator,
+                    checked = simulatorEnabled,
+                    onCheckedChange = onSimulatorEnabled,
+                )
+                if (simulatorEnabled) {
+                    GroupDivider()
+                    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        OutlinedTextField(
+                            value = simulatorHost,
+                            onValueChange = onSimulatorHost,
+                            label = { Text("${s.labelSimulatorHost} (Port $simulatorPort)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { onSimulatorHost("127.0.0.1") },
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(s.btnPresetUsb, style = MaterialTheme.typography.labelMedium)
+                            }
+                            OutlinedButton(
+                                onClick = { onSimulatorHost("10.0.2.2") },
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(s.btnPresetEmulator, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        if (onTriggerSimIgnitionOff != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = { onTriggerSimIgnitionOff() },
+                                enabled = isSessionActive,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(s.btnSimIgnitionOff, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = s.descSimIgnitionOff,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            HintCaption(s.simulatorHint)
+
+            Spacer(Modifier.height(22.dp))
+        }
+
+        // 6. Diagnostics & About (Packet sniffer is Dev-only; Share Logs stays in Standard!)
+        SectionHeader(s.sectionDiagnostics)
+        SettingsGroup {
+            if (isDevBuild) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = s.labelDashPacketSniffer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (dashCommandLogs.isNotEmpty() && onClearDashCommandLogs != null) {
+                            TextButton(onClick = onClearDashCommandLogs) {
+                                Text(s.btnClearPacketLog, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    Text(
+                        text = s.descDashPacketSniffer,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0B0F17))
+                            .padding(10.dp),
+                    ) {
+                        if (dashCommandLogs.isEmpty()) {
+                            Text(
+                                text = s.emptyDashPacketLog,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = Color(0xFF94A3B8),
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                dashCommandLogs.take(15).forEach { item ->
+                                    Text(
+                                        text = "[${item.timestampText}] svc=${item.serviceId} (${item.payloadSize}B: ${item.payloadHex}) -> ${item.actionSummary}",
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF7DD3FC),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                GroupDivider()
+            }
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -488,8 +560,14 @@ internal fun SettingsScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("${s.appTitle} · All-in-One 1:1 Direct", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("v${AppInfo.VERSION} · 160 DPI Native Pipeline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val title = if (isDevBuild) "${s.appTitle} Dev" else s.appTitle
+                    val subtitle = if (isDevBuild) {
+                        "v${AppInfo.VERSION}-dev · 160 DPI Native Pipeline"
+                    } else {
+                        "v${AppInfo.VERSION}"
+                    }
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (onShareLogs != null) {

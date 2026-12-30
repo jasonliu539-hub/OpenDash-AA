@@ -20,6 +20,22 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+    flavorDimensions += "edition"
+    productFlavors {
+        create("standard") {
+            dimension = "edition"
+            manifestPlaceholders["appLabel"] = "OpenDash-AA"
+            buildConfigField("boolean", "IS_DEV_BUILD", "false")
+        }
+        create("dev") {
+            dimension = "edition"
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appLabel"] = "OpenDash-AA Dev"
+            buildConfigField("boolean", "IS_DEV_BUILD", "true")
+        }
     }
     packaging {
         resources {

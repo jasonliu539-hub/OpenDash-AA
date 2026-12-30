@@ -52,6 +52,7 @@ fun App(
     onShareLogs: (() -> Unit)? = null,
     wifiLink: WifiLink? = null,
     systemIsChinese: Boolean = true,
+    isDevBuild: Boolean = false,
     previewImageFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     resolvedViewportFlow: StateFlow<String?> = MutableStateFlow(null),
     aaStatusTextFlow: StateFlow<String?> = MutableStateFlow(null),
@@ -158,18 +159,18 @@ fun App(
             ): MirrorSettings = MirrorSettings(
                 quality = overrideDynamicQ,
                 maxFps = maxFps,
-                simulatorEnabled = simulatorEnabled,
+                simulatorEnabled = isDevBuild && simulatorEnabled,
                 simulatorHost = simulatorHost,
                 simulatorPort = simulatorPort,
                 bikeModelId = bikeModelId,
-                contentMode = overrideMode,
+                contentMode = if (isDevBuild) overrideMode else DashContentMode.ANDROID_AUTO,
                 safeArea = overrideSafeArea,
                 aaDpi = overrideAaDpi,
                 staticJpegQuality = overrideStaticQ,
                 dynamicJpegQuality = overrideDynamicQ,
                 autoStartAaServer = overrideAutoStart,
                 autoStopAaServer = overrideAutoStop,
-                showDashSimOverlay = overrideShowSimOverlay,
+                showDashSimOverlay = isDevBuild && overrideShowSimOverlay,
                 handlebarMediaEnabled = overrideHandlebarMedia,
                 swapHandlebarMedia = overrideSwapHandlebarMedia,
             )
@@ -178,12 +179,16 @@ fun App(
                 showSettings = false
             }
 
+            val effectiveContentMode = if (isDevBuild) contentMode else DashContentMode.ANDROID_AUTO
+            val effectiveSimulatorEnabled = isDevBuild && simulatorEnabled
+            val effectiveShowDashSimOverlay = isDevBuild && showDashSimOverlay
+
             val selectedBikeSpec = remember(bikeModelId) {
                 MotorcycleFleetRegistry.byIdOrDefault(bikeModelId)
             }
             val bikeDisplayLabel = buildString {
                 append(if (strings.isZh) selectedBikeSpec.nameZhTw else selectedBikeSpec.nameEn)
-                if (simulatorEnabled) {
+                if (effectiveSimulatorEnabled) {
                     append(" · Sim ($simulatorHost:$simulatorPort)")
                 } else {
                     append(" · Bluetooth")
@@ -192,6 +197,7 @@ fun App(
 
             if (showSettings) {
                 SettingsScreen(
+                    isDevBuild = isDevBuild,
                     appLanguage = appLanguage,
                     onAppLanguage = {
                         appLanguage = it
@@ -275,6 +281,17 @@ fun App(
                             onLiveSettingsUpdate?.invoke(buildSettings(overrideDynamicQ = it))
                         }
                     },
+                    onQualityPreset = { staticQ, dynamicQ ->
+                        staticJpegQuality = staticQ
+                        dynamicJpegQuality = dynamicQ
+                        settingsStore?.setStaticJpegQuality(staticQ)
+                        settingsStore?.setDynamicJpegQuality(dynamicQ)
+                        if (activeMode != CastMode.NONE) {
+                            onLiveSettingsUpdate?.invoke(
+                                buildSettings(overrideStaticQ = staticQ, overrideDynamicQ = dynamicQ),
+                            )
+                        }
+                    },
                     maxFps = maxFps,
                     onMaxFps = {
                         maxFps = it
@@ -300,13 +317,14 @@ fun App(
                 )
             } else {
                 HomeScreen(
+                    isDevBuild = isDevBuild,
                     state = state,
                     castMode = activeMode,
                     homeResetVersion = homeResetVersion,
                     bikeSummary = bikeDisplayLabel,
                     resolvedViewport = resolvedViewport,
                     aaStatusText = aaStatusText,
-                    contentMode = contentMode,
+                    contentMode = effectiveContentMode,
                     onContentModeChange = { newMode ->
                         contentMode = newMode
                         settingsStore?.setContentMode(newMode)
@@ -315,21 +333,29 @@ fun App(
                         }
                     },
                     safeArea = safeArea,
-                    onSafeAreaChange = { updated ->
-                        val normalized = updated.withLeftSafeWidth(updated.effectiveLeftSafePx)
-                        safeArea = normalized
-                        settingsStore?.setSafeArea(normalized)
-                        if (activeMode != CastMode.NONE) {
-                            onLiveSettingsUpdate?.invoke(buildSettings(overrideSafeArea = normalized))
+                    onSafeAreaChange = if (isDevBuild) {
+                        { updated ->
+                            val normalized = updated.withLeftSafeWidth(updated.effectiveLeftSafePx)
+                            safeArea = normalized
+                            settingsStore?.setSafeArea(normalized)
+                            if (activeMode != CastMode.NONE) {
+                                onLiveSettingsUpdate?.invoke(buildSettings(overrideSafeArea = normalized))
+                            }
                         }
+                    } else {
+                        null
                     },
-                    showDashSimOverlay = showDashSimOverlay,
-                    onShowDashSimOverlayChange = { enabled ->
-                        showDashSimOverlay = enabled
-                        settingsStore?.setShowDashSimOverlay(enabled)
+                    showDashSimOverlay = effectiveShowDashSimOverlay,
+                    onShowDashSimOverlayChange = if (isDevBuild) {
+                        { enabled ->
+                            showDashSimOverlay = enabled
+                            settingsStore?.setShowDashSimOverlay(enabled)
+                        }
+                    } else {
+                        null
                     },
-                    simulatorEnabled = simulatorEnabled,
-                    onTriggerSimIgnitionOff = onTriggerSimIgnitionOff,
+                    simulatorEnabled = effectiveSimulatorEnabled,
+                    onTriggerSimIgnitionOff = if (isDevBuild) onTriggerSimIgnitionOff else null,
                     previewImage = previewImage,
                     onPreviewTouch = onPreviewTouch,
                     onMultiTouch = onMultiTouch,

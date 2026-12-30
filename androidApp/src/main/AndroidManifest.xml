@@ -59,7 +59,7 @@
 
     <application
         android:name="app.pillion.android.PillionApp"
-        android:label="OpenDash-AA"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
@@ -107,7 +107,7 @@
         <!-- Shares the diagnostic log zip from Settings → "Share diagnostic logs". -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="app.pillion.diagfiles"
+            android:authorities="${applicationId}.diagfiles"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
