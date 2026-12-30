@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="alpha">
   <img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Android">
-  <img src="https://img.shields.io/badge/iOS-experimental-A2AAAD?logo=apple&logoColor=white" alt="iOS experimental">
+  <img src="https://img.shields.io/badge/iOS-planned-A2AAAD?logo=apple&logoColor=white" alt="iOS planned">
   <a href="../../releases"><img src="https://img.shields.io/github/v/release/jasonliu539-hub/OpenDash-AA?include_prereleases&label=release" alt="release"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/jasonliu539-hub/OpenDash-AA/total?label=downloads" alt="downloads"></a>
   <img src="https://img.shields.io/badge/license-PolyForm%20NC-blue" alt="PolyForm Noncommercial">
@@ -21,21 +21,30 @@
 > Alexandre Vega and contributors, modified by Jason Liu. Original copyright and the PolyForm
 > Noncommercial License are retained; see [LICENSE.md](LICENSE.md).
 
-> **🚧 Alpha.** Under active development — it works on my MT-07 (2025) but is rough, and the
-> protocol/UI may still change. **iOS is experimental** — it runs via sideload (AltStore/SideStore);
-> see [docs/IOS-SIDELOAD.md](docs/IOS-SIDELOAD.md). Expect bugs, and please
+> **🚧 Alpha.** Under active development — road-tested on a **2026 Yamaha NMAX**, still rough around
+> the edges, and the protocol/UI may still change. **iOS support is planned (TBD)** — Android is
+> currently the primary focus. Expect bugs, and please
 > [report them](../../issues) (especially compatibility on other bikes).
 
-**Cast your phone's screen to a Yamaha motorcycle TFT dash over Bluetooth** — so you can run
-Waze, Google Maps, or anything else on the bike's built-in display instead of being limited to
+**Project Android Auto to your Yamaha motorcycle's TFT dash over Bluetooth** — run Google Maps
+navigation and media controls right on the bike's built-in display instead of being limited to
 Garmin StreetCross.
 
 OpenDash-AA is an independent, open-source implementation of a **NaviLite**-compatible protocol,
 built for interoperability. It is **not** affiliated with, authorized by, or endorsed by Yamaha or
 Garmin.
 
-> **Measured:** ~**14–15 fps** at 480×240 over Bluetooth on a Yamaha MT-07 (2025). Smooth enough to
-> follow a moving map.
+> **Measured:** ~**6–7 fps** steady (up to **15 fps**, ~150 ms ACK) at 480×234 over Bluetooth on a
+> **2026 Yamaha NMAX** while simultaneously streaming music to a Bluetooth helmet headset — smooth
+> and clear for real-world Android Auto navigation.
+
+<p align="center">
+  <img src="art/nmax-demo-nav.jpg" alt="OpenDash-AA Android Auto navigation and music split-screen on a 2026 Yamaha NMAX" width="46%">
+  &nbsp;
+  <img src="art/nmax-demo.jpg" alt="OpenDash-AA Android Auto full-screen Google Maps on a 2026 Yamaha NMAX" width="46%">
+  <br>
+  <em>2026 Yamaha NMAX TFT real-world projection: turn-by-turn nav + music split-screen (left) and map view (right)</em>
+</p>
 
 ---
 
@@ -50,10 +59,16 @@ local laws about screens/displays while riding.
 
 ## What it does
 
-- Mirrors your **Android** phone screen to the bike's TFT at ~480×240, ~5–15 fps (tunable).
-- Works with **any** app on your phone (Waze, Google Maps, Organic Maps, music, etc.) — it casts the
-  screen, so it isn't tied to a specific nav app.
-- Connects directly over Bluetooth; **no internet required** while riding.
+- **Android Auto-first projection**: renders the **Android Auto** head-unit interface (Google Maps
+  navigation, media controls — purpose-built for glanceable riding) off-screen and streams it
+  natively to your Yamaha TFT dash (auto-sized to 480×234 or 480×240 at ~6–15 fps), so **your phone
+  can stay locked in your pocket**.
+- **Handlebar media controls**: repurposes the Yamaha handlebar navigation `+` / `-` buttons to skip
+  tracks (Next / Previous) while riding with a Bluetooth helmet headset.
+- **Automated session flow**: optionally auto-starts and stops the Android Auto Head Unit Server via
+  Accessibility and cleanly ends the session on ignition off / Bluetooth disconnect.
+- **Pure Bluetooth, no extra hardware**: connects directly to the bike's CCU over Bluetooth — no
+  cables or external head unit needed (works offline with offline maps).
 - **Privacy-first**: no ads, no analytics or telemetry SDKs, and no screen or location data is ever
   uploaded to any server (the only network request is a single launch-time check against GitHub
   Releases for updates).
@@ -61,35 +76,39 @@ local laws about screens/displays while riding.
 ## Supported bikes
 
 Any Yamaha that uses the **Garmin "Communication Control Unit" (CCU)** / works with the Garmin
-StreetCross app — confirmed so far on the MT-07, MT-09, R9, and XSR900, and very likely on other
-models with the same CCU platform.
+StreetCross app — confirmed so far on the **2026 NMAX**, XMAX, MT-07, MT-09, R9, and XSR900, and
+very likely on other models with the same CCU platform.
 
 See **[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)** for the full list of confirmed bikes, fps
 reports, and how to add yours. **More reports welcome!**
 
-## Install (Android)
+## Install & Usage (Android)
 
-1. Download the latest `Pillion.apk` from [**Releases**](../../releases).
+1. Download the latest `OpenDash-AA` APK from [**Releases**](../../releases).
 2. Sideload it (enable "install unknown apps" for your browser/file manager).
-3. Pair your phone to the bike's Bluetooth as you normally would.
-4. On the bike, **select the navigation screen** on the TFT.
-5. Open **Pillion**, grant the screen-capture prompt, and tap **Start**. Then open Waze/Maps in
-   **landscape**.
+3. Pair your phone to the bike's Bluetooth (`YCCU_...`) as you normally would.
+   > Tip: Yamaha YCCU uses Bluetooth Classic RFCOMM, so Android's Bluetooth settings will show it as
+   > "Paired" rather than "Connected" until OpenDash-AA starts — this is normal.
+4. Open **OpenDash-AA**, enable the Android Auto Head Unit Server (or grant Accessibility permission
+   for automatic start/stop), and tap **Start**.
+5. On the bike, **switch to the main navigation map view** on the TFT (if the dash opens the native
+   Home / Work / Favorites menu first, press Back to enter the map view and Android Auto will appear).
 
 > Note: only run **one** projection app at a time — close Garmin StreetCross / Yamaha MyRide first,
-> or they'll fight Pillion for the connection.
+> or they'll fight **OpenDash-AA** for the connection.
 
 ## Updates
 
-Pillion checks **[GitHub Releases](../../releases)** once on launch and shows an in-app **"Update
-available"** banner (with the changelog) when a newer build exists — tap **Get** to download the new
-APK. Each release also lists what changed; see **[CHANGELOG.md](CHANGELOG.md)**.
+**OpenDash-AA** checks **[GitHub Releases](../../releases)** once on launch and shows an in-app
+**"Update available"** banner (with the changelog) when a newer build exists — tap **Get** to
+download the new APK. Each release also lists what changed; see **[CHANGELOG.md](CHANGELOG.md)**.
 
 ## How it works
 
-Pillion speaks **NaviLite** over Bluetooth Classic RFCOMM (SPP UUID `0x7220`): a small framed
-protocol with a CRC-32/MPEG-2 checksum, a trivial de-obfuscate-and-echo handshake, and a JPEG image
-channel. Your screen is captured, scaled to 480×240, JPEG-encoded, and streamed frame-by-frame.
+**OpenDash-AA** connects locally to the Android Auto Head Unit Server (AAP), decodes the H.264
+Android Auto stream directly into an off-screen native viewport (480×234 or 480×240), JPEG-encodes
+each frame, and streams it over Bluetooth Classic RFCOMM (SPP UUID `0x7220`) using the **NaviLite**
+framed protocol (with CRC-32/MPEG-2 checksums and handshake).
 
 The full wire spec is documented in **[docs/PROTOCOL.md](docs/PROTOCOL.md)**.
 
@@ -106,9 +125,8 @@ cd OpenDash-AA
 ```
 
 Or open the project in Android Studio and Run. The shared protocol/engine lives in
-`composeApp/src/commonMain` (also driving the iOS app in `composeApp/src/iosMain` + `iosApp/`);
-Android specifics are in `composeApp/src/androidMain`. For the iOS build see
-[docs/IOS-SIDELOAD.md](docs/IOS-SIDELOAD.md).
+`composeApp/src/commonMain`, and Android specifics are in `composeApp/src/androidMain`
+(`composeApp/src/iosMain` + `iosApp/` are reserved for planned iOS support).
 
 ## License
 
@@ -119,7 +137,7 @@ purposes. Commercial use requires a separate license. This is a hobby / interope
 
 - Independent interoperability project. **Not affiliated with Yamaha or Garmin.** "Yamaha", "Garmin",
   "StreetCross", and "Motorize" are trademarks of their respective owners, used here only descriptively;
-  Pillion is not endorsed by or sponsored by them.
+  OpenDash-AA is not endorsed by or sponsored by them.
 - Contains **no** Garmin/Yamaha code or binaries — only an original, independent implementation of an
   observed protocol and original documentation of it.
 - Provided **as-is, with no warranty.** Use at your own risk; you are responsible for safe and lawful
