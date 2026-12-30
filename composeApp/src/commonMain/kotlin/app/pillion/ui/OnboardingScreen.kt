@@ -57,7 +57,7 @@ import org.jetbrains.compose.resources.painterResource
 
 /** The app's own product name. (StreetCross / Motorize are Garmin's apps — used only as compatibility
  *  labels on the bike cards, never as our brand.) */
-private const val BRAND = "Pillion"
+private const val BRAND = "OpenDash-AA"
 
 /**
  * First-run onboarding: a paged intro that explains what the app does and how it connects, ending with
@@ -137,7 +137,7 @@ private fun WelcomePage() {
     ) {
         Image(
             painter = painterResource(Res.drawable.app_icon),
-            contentDescription = "Pillion",
+            contentDescription = "OpenDash-AA",
             modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
         )
         Spacer(Modifier.height(28.dp))

@@ -150,11 +150,11 @@ class SdlService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Pillion SDL", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, "OpenDash-AA SDL", NotificationManager.IMPORTANCE_LOW),
             )
         }
         val n = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("Pillion — connecting to dash")
+            .setContentTitle("OpenDash-AA — connecting to dash")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -444,7 +444,7 @@ class SdlService : Service() {
         /** Garmin Motorize's real fullAppID — passes the head unit's policy gate. */
         const val APP_ID_GARMIN = "7a5f3f25-8b82-4e0f-a173-80aefee79897"
 
-        private const val APP_NAME = "Pillion"
+        private const val APP_NAME = "OpenDash-AA"
         private const val CHANNEL_ID = "pillion-sdl"
     }
 }

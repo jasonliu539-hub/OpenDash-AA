@@ -91,7 +91,7 @@ internal fun DashOnboarding(
                 hero = { ScreenshotHero(Res.drawable.dash_step_toggle) },
                 title = "Turn on Wireless debugging",
                 subtitle = "In Settings → System → Developer options, switch on Wireless debugging. " +
-                    "Pillion will keep a notification open so you can enter the pairing code without " +
+                    "OpenDash-AA will keep a notification open so you can enter the pairing code without " +
                     "leaving Settings.",
                 step = 1,
                 primary = "Open settings" to {
@@ -105,8 +105,8 @@ internal fun DashOnboarding(
                 hero = { ScreenshotHero(Res.drawable.dash_step_dialog) },
                 title = "Pair with the code",
                 subtitle = "In Wireless debugging, tap \"Pair device with pairing code\" and keep that " +
-                    "dialog open. Pull down notifications, tap Pillion's \"Enter code\", and type only " +
-                    "the 6-digit code. If Pillion asks for the port too, type both like \"35465 854874\".",
+                    "dialog open. Pull down notifications, tap OpenDash-AA's \"Enter code\", and type only " +
+                    "the 6-digit code. If OpenDash-AA asks for the port too, type both like \"35465 854874\".",
                 step = 2,
                 primary = (if (state.stage == DashStage.Connected) "Next" else "Pair") to {
                     if (state.stage == DashStage.Connected) step = 3
@@ -128,7 +128,7 @@ internal fun DashOnboarding(
             else -> Page(
                 hero = { IconHero(Icons.Filled.CheckCircle) },
                 title = "You're all set",
-                subtitle = "Open your nav app and start Pillion as usual. While you ride with the phone " +
+                subtitle = "Open your nav app and start OpenDash-AA as usual. While you ride with the phone " +
                     "unlocked it mirrors your screen — lock the phone and your nav automatically stays " +
                     "on the dash, screen off. Keep Wi-Fi available for setup; after that it works " +
                     "without Wi-Fi until the phone restarts.",

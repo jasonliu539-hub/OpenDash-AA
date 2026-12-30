@@ -102,7 +102,7 @@ data class AppStrings(
 
 val StringsZhTw = AppStrings(
     isZh = true,
-    appTitle = "Pillion AA",
+    appTitle = "OpenDash-AA",
     appSubtitle = "免外接盒 · 正版 Android Auto 直出原廠機車儀表",
     statusIdleTitle = "準備就緒（免螢幕錄製 · 支援關螢幕放口袋）",
     statusConnectingDash = "正在連線機車儀表 / 模擬器…",
@@ -193,7 +193,7 @@ val StringsZhTw = AppStrings(
 
 val StringsEn = AppStrings(
     isZh = false,
-    appTitle = "Pillion AA",
+    appTitle = "OpenDash-AA",
     appSubtitle = "All-in-One Android Auto to Motorcycle OEM TFT Dash",
     statusIdleTitle = "Ready (No Screen Recording · Works with Phone Locked)",
     statusConnectingDash = "Connecting to motorcycle dash / simulator…",
