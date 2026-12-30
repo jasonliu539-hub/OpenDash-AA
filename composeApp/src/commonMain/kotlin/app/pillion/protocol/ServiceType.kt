@@ -29,4 +29,9 @@ internal object ServiceType {
     const val ZOOM = 14
     const val ROAD = 3
     const val SPEED_LIMIT = 17
+    // dashboard commands (dash -> phone)
+    const val ZOOM_IN_REQUEST = 51
+    const val ZOOM_OUT_REQUEST = 52
+    const val START_CONTENT_UPDATE = 55
+    const val STOP_CONTENT_UPDATE = 56
 }

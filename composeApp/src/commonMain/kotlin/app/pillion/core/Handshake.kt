@@ -45,9 +45,20 @@ class Handshake(
         channel.write(NaviLiteCodec.build(FRAME_TYPE_PHONE, serviceType, payloadDataType, payload))
     }
 
-    private companion object {
+    internal companion object {
         // appVersion 1820 (0x071c) + extra
         val AUTH_REQUEST_PAYLOAD = byteArrayOf(0x1c, 0x07, 0, 1, 0, 0, 0, 0)
+
+        // current=7, max=25, min=6 (min < current < max so both + and - buttons remain enabled on CCU).
+        val DEFAULT_ZOOM_PAYLOAD = byteArrayOf(0x07, 0x19, 0x06, 0x00, 0x30, 0x2e, 0x32, 0x20, 0x6d, 0x69)
+
+        // Refresh sent when dash enters/returns to the navigation image screen (svc=55 payload=01 00).
+        val NAVI_IMAGE_REFRESH_BURST: List<Triple<Int, Int, ByteArray>> = listOf(
+            Triple(ServiceType.NAV_STATUS, PDT_VALUE, byteArrayOf(0, 0)),
+            Triple(ServiceType.GPS, PDT_VALUE, byteArrayOf(1, 0)),
+            Triple(ServiceType.APP_SETTING, PDT_VALUE, byteArrayOf(1, 0)),
+            Triple(ServiceType.ZOOM, PDT_POINTER, DEFAULT_ZOOM_PAYLOAD),
+        )
 
         // The post-auth setup the dash expects before it renders images.
         val SETUP_BURST: List<Triple<Int, Int, ByteArray>> = listOf(
@@ -57,7 +68,7 @@ class Handshake(
             Triple(ServiceType.OFFICE, PDT_VALUE, byteArrayOf(0, 0)),
             Triple(ServiceType.GPS, PDT_VALUE, byteArrayOf(1, 0)),
             Triple(ServiceType.APP_SETTING, PDT_VALUE, byteArrayOf(0, 0)),
-            Triple(ServiceType.ZOOM, PDT_POINTER, byteArrayOf(0x07, 0x19, 0x06, 0x00, 0x30, 0x2e, 0x32, 0x20, 0x6d, 0x69)),
+            Triple(ServiceType.ZOOM, PDT_POINTER, DEFAULT_ZOOM_PAYLOAD),
             Triple(ServiceType.ROAD, PDT_POINTER, ByteArray(0)),
             Triple(ServiceType.SPEED_LIMIT, PDT_POINTER, byteArrayOf(0, 0, 0, 0, 0x03, 0x6d, 0x70, 0x68)),
             Triple(ServiceType.GPS, PDT_VALUE, byteArrayOf(1, 0)),

@@ -206,7 +206,7 @@ class MirrorEngine(
                     if (frame.serviceType == ServiceType.IMAGE_ACK) {
                         incomingFrames.send(frame)
                     } else {
-                        runCatching { onDashCommand?.invoke(frame.serviceType, frame.payload) }
+                        handleDashCommandFrame(frame)
                     }
                 }
             } catch (t: Throwable) {
@@ -263,7 +263,7 @@ class MirrorEngine(
                     Logger.d("session: ignoring IMAGE_ACK expected=$sentSeq actual=${ignored ?: "malformed"}")
                 },
                 onOtherFrame = { frame ->
-                    onDashCommand?.invoke(frame.serviceType, frame.payload)
+                    handleDashCommandFrame(frame)
                 },
             )
             if (!running) break
@@ -303,6 +303,43 @@ class MirrorEngine(
         }
     }
 
+    private fun handleDashCommandFrame(frame: NaviFrameView) {
+        when (frame.serviceType) {
+            // Yamaha CCU locks out subsequent +/- handlebar presses until the phone replies with
+            // MAP_ZOOM_LEVEL_UPDATE (svc=14). Keep current strictly between min and max so both
+            // NEXT and PREVIOUS track skips stay permanently unlocked.
+            ServiceType.ZOOM_IN_REQUEST,
+            ServiceType.ZOOM_OUT_REQUEST -> {
+                runCatching {
+                    val ack = NaviLiteCodec.build(
+                        FRAME_TYPE_PHONE,
+                        ServiceType.ZOOM,
+                        PDT_POINTER,
+                        Handshake.DEFAULT_ZOOM_PAYLOAD,
+                    )
+                    synchronized(writeLock) {
+                        channel.write(ack)
+                    }
+                }
+            }
+            // When the dash enters/returns to the navigation image screen (contentType=1),
+            // refresh nav status, GPS, app setting, and zoom level per NaviLite protocol.
+            ServiceType.START_CONTENT_UPDATE -> {
+                val contentType = frame.payload.firstOrNull()?.toInt()?.and(0xFF)
+                if (contentType == CONTENT_TYPE_NAVI_IMAGE) {
+                    runCatching {
+                        synchronized(writeLock) {
+                            for ((svc, pdt, payload) in Handshake.NAVI_IMAGE_REFRESH_BURST) {
+                                channel.write(NaviLiteCodec.build(FRAME_TYPE_PHONE, svc, pdt, payload))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        runCatching { onDashCommand?.invoke(frame.serviceType, frame.payload) }
+    }
+
     private fun sendImage(jpeg: ByteArray) {
         val payload = ByteArray(3 + jpeg.size)
         payload[0] = imageType.toByte()
@@ -324,6 +361,7 @@ class MirrorEngine(
         private const val RECONNECT_DELAY_MS = 1500L
         private const val HANDSHAKE_TIMEOUT_MS = 5000L
         private const val ACK_TIMEOUT_MS = 2000L
+        private const val CONTENT_TYPE_NAVI_IMAGE = 1
     }
 }
 

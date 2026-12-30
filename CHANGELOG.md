@@ -6,6 +6,25 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+First real-world road-tested milestone on a Yamaha NMAX (`006-B3952-01`, 480×234 TFT) with Android Auto
+projection and simultaneous Bluetooth headset audio.
+
+### Added
+- **New OpenDash-AA branding & icon.** Updated app launcher icons across Android, iOS, Compose UI, and
+  documentation (`art/icon.png`).
+- **Bilingual documentation.** Rewrote `README.md` in Traditional Chinese with a language switcher to
+  `README.en.md`, GitHub Release / download badges, and a clear privacy statement.
+
+### Fixed
+- **Continuous handlebar media track skipping.** `MirrorEngine` now replies with `MAP_ZOOM_LEVEL_UPDATE`
+  (`svc=14`, keeping `current` strictly between `min` and `max`) upon every handlebar `+`/`-` press
+  (`svc=51`/`52`), preventing the Yamaha CCU from locking out subsequent skips after the first track
+  change.
+- **Navigation screen re-entry sync.** Refreshes `NAV_STATUS`, `GPS`, `APP_SETTING`, and `ZOOM` whenever
+  the dash enters or returns to the navigation image screen (`svc=55`, `contentType=1`).
+
 ## [0.3.0-alpha] - 2026-11-08
 
 Third alpha. Scooter dashes (XMAX/NMAX) connect, Android reconnects on its own, iOS copes with a bike that

@@ -141,9 +141,16 @@ class DisplaySafeAreaFleetTest {
 
         var closed = false
         var offset = 0
+        val outboundServiceTypes = mutableListOf<Int>()
         val channel = object : ByteChannel {
             override fun open() {}
-            override fun write(bytes: ByteArray) {}
+            override fun write(bytes: ByteArray) {
+                if (NaviLiteCodec.hasMagicAt(bytes, 0) && bytes.size >= NaviLiteCodec.HEADER_SIZE) {
+                    synchronized(outboundServiceTypes) {
+                        outboundServiceTypes += NaviLiteCodec.serviceTypeAt(bytes, 0)
+                    }
+                }
+            }
             override fun read(buffer: ByteArray): Int {
                 if (closed) return -1
                 if (offset < inbound.size) {
@@ -209,6 +216,10 @@ class DisplaySafeAreaFleetTest {
             assertEquals(234, probe.startedHeight)
             assertEquals(listOf("resize:480x234", "start:480x234"), events.take(2))
             assertEquals(51, probe.receivedZoomSvc)
+            val zoomCount = synchronized(outboundServiceTypes) {
+                outboundServiceTypes.count { it == ServiceType.ZOOM }
+            }
+            assertTrue(zoomCount >= 2, "Expected MAP_ZOOM_LEVEL_UPDATE reply after svc=51, got $zoomCount")
         } finally {
             engine.stop()
             job.cancel()

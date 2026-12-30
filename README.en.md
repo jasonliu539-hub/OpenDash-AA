@@ -12,6 +12,8 @@
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="alpha">
   <img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Android">
   <img src="https://img.shields.io/badge/iOS-experimental-A2AAAD?logo=apple&logoColor=white" alt="iOS experimental">
+  <a href="../../releases"><img src="https://img.shields.io/github/v/release/jasonliu539-hub/OpenDash-AA?include_prereleases&label=release" alt="release"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/jasonliu539-hub/OpenDash-AA/total?label=downloads" alt="downloads"></a>
   <img src="https://img.shields.io/badge/license-PolyForm%20NC-blue" alt="PolyForm Noncommercial">
 </p>
 
@@ -52,6 +54,9 @@ local laws about screens/displays while riding.
 - Works with **any** app on your phone (Waze, Google Maps, Organic Maps, music, etc.) — it casts the
   screen, so it isn't tied to a specific nav app.
 - Connects directly over Bluetooth; **no internet required** while riding.
+- **Privacy-first**: no ads, no analytics or telemetry SDKs, and no screen or location data is ever
+  uploaded to any server (the only network request is a single launch-time check against GitHub
+  Releases for updates).
 
 ## Supported bikes
 

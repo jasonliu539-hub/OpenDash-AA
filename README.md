@@ -12,6 +12,8 @@
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="alpha">
   <img src="https://img.shields.io/badge/platform-Android-3DDC84" alt="Android">
   <img src="https://img.shields.io/badge/iOS-experimental-A2AAAD?logo=apple&logoColor=white" alt="iOS experimental">
+  <a href="../../releases"><img src="https://img.shields.io/github/v/release/jasonliu539-hub/OpenDash-AA?include_prereleases&label=release" alt="release"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/jasonliu539-hub/OpenDash-AA/total?label=downloads" alt="downloads"></a>
   <img src="https://img.shields.io/badge/license-PolyForm%20NC-blue" alt="PolyForm Noncommercial">
 </p>
 
@@ -38,6 +40,7 @@
 - 將 **Android** 手機畫面以約 480×240、5–15 fps（可調整）鏡像投影至機車 TFT 儀表。
 - 支援手機上的**任何 App**（Waze、Google 地圖、Organic Maps、音樂播放器等）——因為是直接投影螢幕畫面，不受限於特定導航軟體。
 - 透過藍牙直接連線，騎乘時**不需要網路連線**（若使用離線地圖）。
+- **重視隱私**：無任何廣告、追蹤碼或使用量統計 SDK，也不會將螢幕畫面或定位資料上傳至任何伺服器（僅於啟動時檢查一次 GitHub Releases 是否有新版本）。
 
 ## 支援車款
 
