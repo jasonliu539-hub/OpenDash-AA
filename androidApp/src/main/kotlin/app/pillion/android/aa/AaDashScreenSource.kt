@@ -40,6 +40,7 @@ internal class AaDashScreenSource(
     onAaServerNotListening: (() -> Unit)? = null,
     onAaServerWedged: (() -> Unit)? = null,
     onAaServerClosed: (() -> Unit)? = null,
+    onRoadNameChanged: ((String) -> Unit)? = null,
 ) : ScreenSource {
 
     private val appContext = context.applicationContext
@@ -88,6 +89,7 @@ internal class AaDashScreenSource(
         onServerNotListening = onAaServerNotListening,
         onServerWedged = onAaServerWedged,
         onServerClosed = onAaServerClosed,
+        onRoadNameChanged = onRoadNameChanged,
     )
 
     private val calibrationRenderer = CalibrationFrameRenderer()

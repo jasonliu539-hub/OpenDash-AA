@@ -197,6 +197,9 @@ class CaptureService : Service() {
             onAaServerClosed = {
                 stopSessionAndReturnHome("aa_head_unit_server_closed")
             },
+            onRoadNameChanged = { roadName ->
+                engine?.updateRoadName(roadName)
+            },
         )
         aaSource = source
         activeAaSource = source

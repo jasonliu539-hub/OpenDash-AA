@@ -14,6 +14,7 @@ import com.andrerinas.openheadunit.aap.protocol.proto.Common
 import com.andrerinas.openheadunit.aap.protocol.proto.Control
 import com.andrerinas.openheadunit.aap.protocol.proto.Input
 import com.andrerinas.openheadunit.aap.protocol.proto.Media
+import com.andrerinas.openheadunit.aap.protocol.proto.NavigationStatus
 import com.andrerinas.openheadunit.aap.protocol.proto.Sensors
 import com.google.protobuf.Message
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ internal class LocalAaClient(
     private val onServerNotListening: (() -> Unit)? = null,
     private val onServerWedged: (() -> Unit)? = null,
     private val onServerClosed: (() -> Unit)? = null,
+    private val onRoadNameChanged: ((String) -> Unit)? = null,
 ) {
     enum class State {
         IDLE,
@@ -122,6 +124,8 @@ internal class LocalAaClient(
     @Volatile private var videoAckless: Boolean = false
     @Volatile private var audio2SessionId: Int = 0
     @Volatile private var audio2Ackless: Boolean = false
+    @Volatile private var lastReportedRoadName: String = ""
+    @Volatile private var hasCurrentRoadFromPosition: Boolean = false
 
     @Volatile private var activeCodecWidth: Int = initialAaWidth
     @Volatile private var activeCodecHeight: Int = initialAaHeight
@@ -776,7 +780,69 @@ internal class LocalAaClient(
                     }
                 }
             }
+            CHAN_NAV -> {
+                handleNavigationStatusMessage(type, body, bodyOffset, bodyLen)
+            }
         }
+    }
+
+    private fun handleNavigationStatusMessage(
+        type: Int,
+        body: ByteArray,
+        bodyOffset: Int,
+        bodyLen: Int,
+    ) {
+        runCatching {
+            when (type) {
+                NavigationStatus.MsgType.INSTRUMENT_CLUSTER_NAVIGATION_CURRENT_POSITION_VALUE -> {
+                    val pos = NavigationStatus.NavigationCurrentPosition.newBuilder()
+                        .mergeFrom(body, bodyOffset, bodyLen)
+                        .build()
+                    if (pos.hasCurrentRoad()) {
+                        val name = pos.currentRoad.name.trim()
+                        if (name.isNotEmpty()) {
+                            hasCurrentRoadFromPosition = true
+                            reportRoadName(name)
+                        }
+                    }
+                }
+                NavigationStatus.MsgType.NEXTTURNDETAILS_VALUE -> {
+                    val detail = NavigationStatus.NextTurnDetail.newBuilder()
+                        .mergeFrom(body, bodyOffset, bodyLen)
+                        .build()
+                    if (!hasCurrentRoadFromPosition && detail.hasRoad()) {
+                        val name = detail.road.trim()
+                        if (name.isNotEmpty()) {
+                            reportRoadName(name)
+                        }
+                    }
+                }
+                NavigationStatus.MsgType.INSTRUMENT_CLUSTER_NAVIGATION_STATUS_VALUE -> {
+                    val status = NavigationStatus.NavigationClusterStatus.newBuilder()
+                        .mergeFrom(body, bodyOffset, bodyLen)
+                        .build()
+                    val active = status.status == NavigationStatus.NavigationClusterStatus.NavigationStatusEnum.ACTIVE ||
+                        status.status == NavigationStatus.NavigationClusterStatus.NavigationStatusEnum.REROUTING
+                    if (!active) {
+                        hasCurrentRoadFromPosition = false
+                        reportRoadName("")
+                    }
+                }
+                NavigationStatus.MsgType.INSTRUMENT_CLUSTER_STOP_VALUE -> {
+                    hasCurrentRoadFromPosition = false
+                    reportRoadName("")
+                }
+            }
+        }.onFailure { t ->
+            Log.w(TAG, "Failed to parse CHAN_NAV msg type=$type", t)
+        }
+    }
+
+    private fun reportRoadName(roadName: String) {
+        if (roadName == lastReportedRoadName) return
+        lastReportedRoadName = roadName
+        Logger.d("aa-client: nav road -> '${roadName.ifEmpty { "(cleared)" }}'")
+        onRoadNameChanged?.invoke(roadName)
     }
 
     private fun buildServiceDiscoveryResponse(): Control.ServiceDiscoveryResponse {

@@ -6,6 +6,16 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-30
+
+### Added
+- **Live road name on Yamaha dash bottom bar.** Parses Android Auto's `CHAN_NAV` (`NavigationStatusService`)
+  road-name updates (`NavigationCurrentPosition.currentRoad` with `NextTurnDetail.road` fallback) and
+  forwards them to the Yamaha CCU via `CUR_ROAD_NAME_UPDATE` (`svc=3`, UTF-8 boundary-safe ≤ 64 bytes),
+  replacing the static `道路` placeholder during active navigation.
+- **2026 NMAX demo showcase & OpenDash-AA README refresh.** Added real-world 2026 Yamaha NMAX TFT
+  projection photos and aligned both `README.md` and `README.en.md` on Android Auto projection.
+
 ## [0.5.0] - 2026-12-30
 
 First real-world road-tested milestone on a Yamaha NMAX (`006-B3952-01`, 480×234 TFT) with Android Auto

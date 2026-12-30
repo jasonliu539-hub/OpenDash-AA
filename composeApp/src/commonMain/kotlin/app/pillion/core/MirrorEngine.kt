@@ -50,6 +50,7 @@ class MirrorEngine(
     @Volatile private var running = false
     @Volatile private var streamingActive = false
     @Volatile private var lastFrameKb = 0
+    @Volatile private var lastRoadName = ""
     private var seq = 1
 
     fun start(scope: CoroutineScope) {
@@ -99,6 +100,9 @@ class MirrorEngine(
                         }
                         connectedOnce = true
                         seq = 1 // fresh sequence per (re)connect, matching a new session
+                        if (lastRoadName.isNotEmpty()) {
+                            sendRoadNameFrame(lastRoadName)
+                        }
                         Logger.d("session: streaming")
                         streamLoop(reader)
                     } catch (t: Throwable) {
@@ -174,6 +178,28 @@ class MirrorEngine(
         runCatching { channel.close() } // unblocks the blocking reader
         job = null
         _state.value = MirrorState.Idle
+    }
+
+    /**
+     * Updates the Yamaha CCU bottom road-name bar via `CUR_ROAD_NAME_UPDATE` (svc=3).
+     * Payload is raw UTF-8 (no length prefix), truncated cleanly at UTF-8 char boundaries to <= 64 bytes.
+     */
+    fun updateRoadName(roadName: String) {
+        val cleaned = roadName.trim()
+        if (cleaned == lastRoadName) return
+        lastRoadName = cleaned
+        if (!running || !streamingActive) return
+        sendRoadNameFrame(cleaned)
+    }
+
+    private fun sendRoadNameFrame(roadName: String) {
+        runCatching {
+            val payload = encodeRoadNameUtf8(roadName)
+            val frame = NaviLiteCodec.build(FRAME_TYPE_PHONE, ServiceType.ROAD, PDT_POINTER, payload)
+            synchronized(writeLock) {
+                channel.write(frame)
+            }
+        }
     }
 
     /**
@@ -332,6 +358,16 @@ class MirrorEngine(
                             for ((svc, pdt, payload) in Handshake.NAVI_IMAGE_REFRESH_BURST) {
                                 channel.write(NaviLiteCodec.build(FRAME_TYPE_PHONE, svc, pdt, payload))
                             }
+                            if (lastRoadName.isNotEmpty()) {
+                                channel.write(
+                                    NaviLiteCodec.build(
+                                        FRAME_TYPE_PHONE,
+                                        ServiceType.ROAD,
+                                        PDT_POINTER,
+                                        encodeRoadNameUtf8(lastRoadName),
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -390,3 +426,19 @@ internal suspend fun awaitImageAck(
 internal fun imageAckSequence(payload: ByteArray): Int? =
     if (payload.size >= 2) (payload[0].toInt() and 0xff) or ((payload[1].toInt() and 0xff) shl 8)
     else null
+
+/**
+ * Encodes [roadName] as raw UTF-8 capped at [maxBytes] (64 bytes per NaviLite `CUR_ROAD_NAME_UPDATE` spec)
+ * without splitting multi-byte UTF-8 characters (e.g. Traditional Chinese).
+ */
+internal fun encodeRoadNameUtf8(roadName: String, maxBytes: Int = 64): ByteArray {
+    if (roadName.isEmpty() || maxBytes <= 0) return ByteArray(0)
+    val full = roadName.encodeToByteArray()
+    if (full.size <= maxBytes) return full
+    var end = maxBytes
+    // Walk back past any UTF-8 continuation bytes (10xxxxxx) and the incomplete leading byte.
+    while (end > 0 && (full[end].toInt() and 0xC0) == 0x80) {
+        end--
+    }
+    return full.copyOf(end)
+}

@@ -4,6 +4,7 @@ import app.pillion.core.ByteChannel
 import app.pillion.core.DashSize
 import app.pillion.core.MirrorEngine
 import app.pillion.core.ScreenSource
+import app.pillion.core.encodeRoadNameUtf8
 import app.pillion.core.display.BikeVendor
 import app.pillion.core.display.DashProtocolKind
 import app.pillion.core.display.DashViewportSpec
@@ -224,5 +225,20 @@ class DisplaySafeAreaFleetTest {
             engine.stop()
             job.cancel()
         }
+    }
+
+    @Test
+    fun encodeRoadNameUtf8_handles_traditional_chinese_and_truncates_on_utf8_boundaries() {
+        val shortName = "彰162 卦山路15巷"
+        assertEquals(shortName, encodeRoadNameUtf8(shortName).decodeToString())
+
+        // 30 Chinese chars = 90 UTF-8 bytes; capped at 64 bytes -> 21 chars = 63 bytes, zero broken bytes.
+        val longChinese = "中".repeat(30)
+        val encoded = encodeRoadNameUtf8(longChinese, maxBytes = 64)
+        assertTrue(encoded.size <= 64)
+        assertEquals(63, encoded.size)
+        val decoded = encoded.decodeToString()
+        assertEquals("中".repeat(21), decoded)
+        assertFalse(decoded.contains('\uFFFD'))
     }
 }
