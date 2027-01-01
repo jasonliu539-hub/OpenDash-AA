@@ -106,7 +106,6 @@ internal fun HomeScreen(
     contentMode: DashContentMode,
     onContentModeChange: (DashContentMode) -> Unit,
     safeArea: DisplaySafeArea,
-    onSafeAreaChange: ((DisplaySafeArea) -> Unit)? = null,
     showDashSimOverlay: Boolean = true,
     onShowDashSimOverlayChange: ((Boolean) -> Unit)? = null,
     simulatorEnabled: Boolean = false,
@@ -118,6 +117,7 @@ internal fun HomeScreen(
     onSetFullscreenLandscape: ((Boolean) -> Unit)? = null,
     accessibilityEnabled: Boolean,
     autoStartAaServer: Boolean,
+    onOpenAccessibilityGuide: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -131,8 +131,6 @@ internal fun HomeScreen(
     // Never display a residual or stale frame once the projection session has stopped
     val activePreview = if (isActive) previewImage else null
 
-    // Crop out the dead left Yamaha +/- black margin when simulated bezel overlay is turned off
-    var cropActiveAaOnly by rememberSaveable { mutableStateOf(true) }
     var fullscreenAa by rememberSaveable { mutableStateOf(false) }
     var isTouchingPreview by remember { mutableStateOf(false) }
 
@@ -308,7 +306,7 @@ internal fun HomeScreen(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings),
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAccessibilityGuide),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -356,25 +354,9 @@ internal fun HomeScreen(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
-                        if (isDevBuild && !showDashSimOverlay && contentMode == DashContentMode.ANDROID_AUTO && safeArea.effectiveLeftSafePx > 0) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.clickable { cropActiveAaOnly = !cropActiveAaOnly },
-                            ) {
-                                Text(
-                                    text = if (cropActiveAaOnly) s.btnCropActiveAaOnly else s.btnShowFullDashFrame,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
                     }
 
-                    // Pure-UI Simulated Yamaha 480x272 Bezel Toggle + Live Left Safe-Area Quick Stepper (Dev only)
+                    // Pure-UI Simulated Yamaha 480x272 Bezel Toggle (Dev only)
                     if (isDevBuild) {
                         Spacer(Modifier.height(6.dp))
                         Row(
@@ -399,63 +381,6 @@ internal fun HomeScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                            }
-
-                            if (onSafeAreaChange != null) {
-                                val curLeft = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = " − ",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (curLeft > DisplaySafeArea.MIN_LEFT_SAFE_PX) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                            },
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .clickable(enabled = curLeft > DisplaySafeArea.MIN_LEFT_SAFE_PX) {
-                                                    onSafeAreaChange(
-                                                        safeArea.withLeftSafeWidth(curLeft - DisplaySafeArea.LEFT_SAFE_STEP_PX),
-                                                    )
-                                                }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        )
-                                        Text(
-                                            text = "${curLeft}px",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 4.dp),
-                                        )
-                                        Text(
-                                            text = " + ",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (curLeft < DisplaySafeArea.MAX_LEFT_SAFE_PX) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                            },
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .clickable(enabled = curLeft < DisplaySafeArea.MAX_LEFT_SAFE_PX) {
-                                                    onSafeAreaChange(
-                                                        safeArea.withLeftSafeWidth(curLeft + DisplaySafeArea.LEFT_SAFE_STEP_PX),
-                                                    )
-                                                }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
                             }
                         }
 
@@ -512,21 +437,9 @@ internal fun HomeScreen(
                             )
                         }
                     } else {
-                        val useCroppedAa = contentMode == DashContentMode.ANDROID_AUTO && cropActiveAaOnly
-                        val usableRect: IntPixelRect? = if (activePreview != null && useCroppedAa) {
-                            safeArea.usableContentRect(activePreview.width, activePreview.height)
-                        } else {
-                            null
-                        }
                         val aspect = when {
-                            usableRect != null && usableRect.height > 0 ->
-                                usableRect.width.toFloat() / usableRect.height.toFloat()
                             activePreview != null && activePreview.height > 0 ->
                                 activePreview.width.toFloat() / activePreview.height.toFloat()
-                            useCroppedAa -> {
-                                val u = safeArea.usableContentRect(480, 234)
-                                u.width.toFloat() / u.height.coerceAtLeast(1).toFloat()
-                            }
                             else -> 480f / 234f
                         }
 
@@ -540,7 +453,7 @@ internal fun HomeScreen(
                             aaStatusText = aaStatusText,
                             safeArea = safeArea,
                             previewImage = activePreview,
-                            croppedActiveOnly = useCroppedAa,
+                            croppedActiveOnly = false,
                             showSimLeftOverlay = false,
                             clipCorners = true,
                             onTouchActiveChanged = { active -> isTouchingPreview = active },

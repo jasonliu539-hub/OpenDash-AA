@@ -1,7 +1,6 @@
 package app.pillion.core
 
 import app.pillion.core.display.DashContentMode
-import app.pillion.core.display.DisplaySafeArea
 import app.pillion.core.display.JpegEncodingPolicy
 import app.pillion.core.display.MotorcycleFleetRegistry
 import app.pillion.core.i18n.AppLanguage
@@ -54,9 +53,6 @@ interface SettingsStore {
 
     fun contentMode(): DashContentMode = DashContentMode.ANDROID_AUTO
     fun setContentMode(mode: DashContentMode) {}
-
-    fun safeArea(): DisplaySafeArea = DisplaySafeArea()
-    fun setSafeArea(safeArea: DisplaySafeArea) {}
 
     fun aaDpi(): Int = MirrorSettings.DEFAULT_AA_DPI
     fun setAaDpi(dpi: Int) {}

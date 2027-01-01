@@ -530,5 +530,13 @@ class AaServerAccessibilityService : AccessibilityService() {
             }
             runCatching { context.startActivity(intent) }
         }
+
+        fun openOwnAppDetailsSettings(context: Context) {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(intent) }
+        }
     }
 }

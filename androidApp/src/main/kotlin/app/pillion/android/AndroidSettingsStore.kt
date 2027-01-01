@@ -10,8 +10,6 @@ import app.pillion.core.MirrorSettings
 import app.pillion.core.SettingsStore
 import app.pillion.core.ThemeMode
 import app.pillion.core.display.DashContentMode
-import app.pillion.core.display.DisplaySafeArea
-import app.pillion.core.display.IntPixelRect
 import app.pillion.core.display.JpegEncodingPolicy
 import app.pillion.core.display.MotorcycleFleetRegistry
 import app.pillion.core.i18n.AppLanguage
@@ -118,22 +116,6 @@ class AndroidSettingsStore(context: Context) : SettingsStore {
         prefs.edit().putString(KEY_CONTENT_MODE, mode.name).apply()
     }
 
-    override fun safeArea(): DisplaySafeArea {
-        val rawLeft = prefs.getInt(KEY_SAFE_LEFT_PX, DisplaySafeArea.DEFAULT_LEFT_SAFE_PX)
-        val leftSafe = DisplaySafeArea.snapLeftSafePx(rawLeft)
-        return DisplaySafeArea.NONE.withLeftSafeWidth(leftSafe)
-    }
-
-    override fun setSafeArea(safeArea: DisplaySafeArea) {
-        val snappedLeft = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)
-        prefs.edit()
-            .putInt(KEY_SAFE_LEFT_PX, snappedLeft)
-            .putInt(KEY_SAFE_TOP_PX, 0)
-            .putInt(KEY_SAFE_BOTTOM_PX, 0)
-            .putInt(KEY_SAFE_RIGHT_PX, 0)
-            .apply()
-    }
-
     override fun aaDpi(): Int =
         prefs.getInt(KEY_AA_DPI, MirrorSettings.DEFAULT_AA_DPI)
             .coerceIn(MirrorSettings.MIN_AA_DPI, MirrorSettings.MAX_AA_DPI)
@@ -232,10 +214,6 @@ class AndroidSettingsStore(context: Context) : SettingsStore {
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_BIKE_MODEL_ID = "bike_model_id"
         const val KEY_CONTENT_MODE = "dash_content_mode"
-        const val KEY_SAFE_LEFT_PX = "safe_left_px"
-        const val KEY_SAFE_TOP_PX = "safe_top_px"
-        const val KEY_SAFE_BOTTOM_PX = "safe_bottom_px"
-        const val KEY_SAFE_RIGHT_PX = "safe_right_px"
         const val KEY_AA_DPI = "aa_dpi"
         const val KEY_STATIC_JPEG_Q = "static_jpeg_quality"
         const val KEY_DYNAMIC_JPEG_Q = "dynamic_jpeg_quality"

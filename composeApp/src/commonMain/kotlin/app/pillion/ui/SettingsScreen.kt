@@ -61,7 +61,6 @@ import app.pillion.core.HandlebarControlMode
 import app.pillion.core.MirrorSettings
 import app.pillion.core.ThemeMode
 import app.pillion.core.display.DashCommandLogEntry
-import app.pillion.core.display.DisplaySafeArea
 import app.pillion.core.display.MotorcycleFleetRegistry
 import app.pillion.core.i18n.AppLanguage
 import app.pillion.core.i18n.LocalAppStrings
@@ -80,8 +79,6 @@ internal fun SettingsScreen(
     onThemeMode: (ThemeMode) -> Unit,
     bikeModelId: String,
     onBikeModelId: (String) -> Unit,
-    safeArea: DisplaySafeArea,
-    onSafeArea: (DisplaySafeArea) -> Unit,
     handlebarControlMode: HandlebarControlMode,
     onHandlebarControlMode: (HandlebarControlMode) -> Unit,
     swapHandlebarMedia: Boolean,
@@ -224,45 +221,27 @@ internal fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            if (isDevBuild) {
-                GroupDivider()
-                Text(
-                    text = s.labelCanvasGeometryInfo,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-                GroupDivider()
-                StepperSliderRow(
-                    label = s.labelLeftOverlaySafePx,
-                    valueText = "${DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx)} px",
-                    current = DisplaySafeArea.snapLeftSafePx(safeArea.effectiveLeftSafePx),
-                    min = DisplaySafeArea.MIN_LEFT_SAFE_PX,
-                    max = DisplaySafeArea.MAX_LEFT_SAFE_PX,
-                    step = DisplaySafeArea.LEFT_SAFE_STEP_PX,
-                    onChange = { onSafeArea(safeArea.withLeftSafeWidth(it)) },
-                )
-            }
-        }
-        if (isDevBuild) {
-            HintCaption(s.safeAreaHint)
         }
 
         Spacer(Modifier.height(22.dp))
 
-        // 2b. Left Handlebar Button Control (AA Cursor / Media Skip / Off)
+        // 2b. Left Handlebar Button Control (AA Cursor / Off)
         SectionHeader(s.sectionHandlebarMedia)
         SettingsGroup {
+            val effectiveMode = if (handlebarControlMode == HandlebarControlMode.OFF) {
+                HandlebarControlMode.OFF
+            } else {
+                HandlebarControlMode.AA_CURSOR
+            }
             Column(Modifier.padding(vertical = 8.dp)) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     val modes = listOf(
                         HandlebarControlMode.AA_CURSOR to s.labelHandlebarModeAaCursor,
-                        HandlebarControlMode.MEDIA_SKIP to s.labelHandlebarModeMediaSkip,
                         HandlebarControlMode.OFF to s.labelHandlebarModeOff,
                     )
                     modes.forEachIndexed { idx, (mode, label) ->
                         SegmentedButton(
-                            selected = handlebarControlMode == mode,
+                            selected = effectiveMode == mode,
                             onClick = { onHandlebarControlMode(mode) },
                             shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
                         ) {
@@ -272,16 +251,16 @@ internal fun SettingsScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = when (handlebarControlMode) {
-                        HandlebarControlMode.AA_CURSOR -> s.descHandlebarModeAaCursor
-                        HandlebarControlMode.MEDIA_SKIP -> s.descHandlebarModeMediaSkip
-                        HandlebarControlMode.OFF -> s.descHandlebarModeOff
+                    text = if (effectiveMode == HandlebarControlMode.AA_CURSOR) {
+                        s.descHandlebarModeAaCursor
+                    } else {
+                        s.descHandlebarModeOff
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (handlebarControlMode != HandlebarControlMode.OFF) {
+            if (effectiveMode != HandlebarControlMode.OFF) {
                 GroupDivider()
                 SwitchRow(
                     title = s.labelSwapHandlebarMedia,

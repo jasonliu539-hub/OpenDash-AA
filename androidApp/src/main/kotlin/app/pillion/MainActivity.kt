@@ -139,6 +139,9 @@ class MainActivity : ComponentActivity() {
                 onOpenAccessibilitySettings = {
                     AaServerAccessibilityService.openSystemAccessibilitySettings(this)
                 },
+                onOpenAppDetailsSettings = {
+                    AaServerAccessibilityService.openOwnAppDetailsSettings(this)
+                },
                 onOpenAaDeveloperSettings = {
                     AaServerAccessibilityService.openAaDeveloperSettings(this)
                 },

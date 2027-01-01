@@ -15,7 +15,7 @@ android {
         applicationId = "app.pillion"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 14
+        versionCode = 16
         versionName = libs.versions.app.versionName.get()
     }
     buildFeatures {

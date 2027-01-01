@@ -32,7 +32,7 @@ data class DisplaySafeArea(
     val bottomInset: Int = DEFAULT_BOTTOM_INSET,
     val leftInset: Int = DEFAULT_LEFT_INSET,
     val rightInset: Int = DEFAULT_RIGHT_INSET,
-    val leftOverlayExclusionRect: IntPixelRect? = DEFAULT_YAMAHA_LEFT_ZOOM_RECT,
+    val leftOverlayExclusionRect: IntPixelRect? = null,
 ) {
     /**
      * Compute the unobstructed primary rectangle for Android Auto / HUD UI inside [viewportWidth]x[viewportHeight],
@@ -78,7 +78,7 @@ data class DisplaySafeArea(
         const val MIN_LEFT_SAFE_PX = 0
         const val MAX_LEFT_SAFE_PX = 64
         const val LEFT_SAFE_STEP_PX = 2
-        const val DEFAULT_LEFT_SAFE_PX = 54
+        const val DEFAULT_LEFT_SAFE_PX = 0
         const val DEFAULT_OVERLAY_TOP = 52
         const val DEFAULT_OVERLAY_BOTTOM = 182
         const val MAX_INSET_PX = 100

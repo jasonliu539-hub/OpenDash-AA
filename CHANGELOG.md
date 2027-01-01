@@ -6,6 +6,27 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.10] - 2027-01-02
+
+### Added
+- **Restricted Settings Accessibility setup guide.** Tapping Enable Accessibility now opens a
+  step-by-step dialog with one-tap buttons for both Android Accessibility Settings and this app's
+  system App Info page (`ACTION_APPLICATION_DETAILS_SETTINGS`), making Android 13+ / Samsung One UI
+  7–8.5 sideloaded restricted-settings unlock effortless without returning to the home screen.
+
+### Changed
+- **Finalized full-width `0 px` layout & streamlined Quick Setup.** Locked the left safe-area margin
+  to `0 px` (`DisplaySafeArea.NONE`), removed all adjustable margin controls and preference wiring
+  from both Standard and Dev builds, and simplified the Quick Setup guide to 3 clear riding steps.
+
+## [0.5.9] - 2027-01-02
+
+### Changed
+- **Simplified handlebar control settings.** Removed the legacy Media Skip option from Settings
+  (now a clean **AA Cursor** / **Off** selector) and updated the in-app description to document the
+  native rotary controls (single `▲`/`▼` move, double `▼` select, double `▲` jump to right dock,
+  triple `▲` back).
+
 ## [0.5.8] - 2027-01-02
 
 ### Improved

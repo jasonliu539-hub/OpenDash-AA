@@ -18,8 +18,10 @@ enum class HandlebarControlMode {
     OFF;
 
     companion object {
-        fun fromName(raw: String?, fallback: HandlebarControlMode = AA_CURSOR): HandlebarControlMode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: fallback
+        fun fromName(raw: String?, fallback: HandlebarControlMode = AA_CURSOR): HandlebarControlMode {
+            if (raw.equals("MEDIA_SKIP", ignoreCase = true)) return AA_CURSOR
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: fallback
+        }
     }
 }
 

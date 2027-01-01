@@ -68,6 +68,7 @@ fun App(
     onSetFullscreenLandscape: ((Boolean) -> Unit)? = null,
     onLiveSettingsUpdate: ((MirrorSettings) -> Unit)? = null,
     onOpenAccessibilitySettings: (() -> Unit)? = null,
+    onOpenAppDetailsSettings: (() -> Unit)? = null,
     onOpenAaDeveloperSettings: (() -> Unit)? = null,
 ) {
     var themeMode by remember { mutableStateOf(settingsStore?.themeMode() ?: ThemeMode.SYSTEM) }
@@ -91,6 +92,13 @@ fun App(
             val dashCommandLogs by dashCommandLogsFlow.collectAsState()
 
             var showSettings by rememberSaveable { mutableStateOf(false) }
+            var showA11yGuide by rememberSaveable { mutableStateOf(false) }
+
+            LaunchedEffect(accessibilityEnabled) {
+                if (accessibilityEnabled) {
+                    showA11yGuide = false
+                }
+            }
 
             // Automatically navigate back to the clean Home screen whenever projection stops
             // (user Stop, AA Head Unit Server 5277 shutdown, or vehicle passive disconnect / ignition off)
@@ -105,9 +113,6 @@ fun App(
             }
             var contentMode by remember {
                 mutableStateOf(settingsStore?.contentMode() ?: DashContentMode.ANDROID_AUTO)
-            }
-            var safeArea by remember {
-                mutableStateOf(settingsStore?.safeArea() ?: DisplaySafeArea())
             }
             var aaDpi by remember {
                 mutableStateOf(settingsStore?.aaDpi() ?: MirrorSettings.DEFAULT_AA_DPI)
@@ -148,7 +153,6 @@ fun App(
 
             fun buildSettings(
                 overrideMode: DashContentMode = contentMode,
-                overrideSafeArea: DisplaySafeArea = safeArea,
                 overrideAaDpi: Int = aaDpi,
                 overrideStaticQ: Int = staticJpegQuality,
                 overrideDynamicQ: Int = dynamicJpegQuality,
@@ -165,7 +169,7 @@ fun App(
                 simulatorPort = simulatorPort,
                 bikeModelId = bikeModelId,
                 contentMode = if (isDevBuild) overrideMode else DashContentMode.ANDROID_AUTO,
-                safeArea = overrideSafeArea,
+                safeArea = DisplaySafeArea.NONE,
                 aaDpi = overrideAaDpi,
                 staticJpegQuality = overrideStaticQ,
                 dynamicJpegQuality = overrideDynamicQ,
@@ -215,15 +219,6 @@ fun App(
                         bikeModelId = it
                         settingsStore?.setBikeModelId(it)
                     },
-                    safeArea = safeArea,
-                    onSafeArea = {
-                        val normalized = it.withLeftSafeWidth(it.effectiveLeftSafePx)
-                        safeArea = normalized
-                        settingsStore?.setSafeArea(normalized)
-                        if (activeMode != CastMode.NONE) {
-                            onLiveSettingsUpdate?.invoke(buildSettings(overrideSafeArea = normalized))
-                        }
-                    },
                     handlebarControlMode = handlebarControlMode,
                     onHandlebarControlMode = {
                         handlebarControlMode = it
@@ -265,7 +260,13 @@ fun App(
                         }
                     },
                     accessibilityEnabled = accessibilityEnabled,
-                    onOpenAccessibilitySettings = { onOpenAccessibilitySettings?.invoke() },
+                    onOpenAccessibilitySettings = {
+                        if (accessibilityEnabled) {
+                            onOpenAccessibilitySettings?.invoke()
+                        } else {
+                            showA11yGuide = true
+                        }
+                    },
                     onOpenAaDeveloperSettings = { onOpenAaDeveloperSettings?.invoke() },
                     staticJpegQuality = staticJpegQuality,
                     onStaticJpegQuality = {
@@ -334,19 +335,7 @@ fun App(
                             onLiveSettingsUpdate?.invoke(buildSettings(overrideMode = newMode))
                         }
                     },
-                    safeArea = safeArea,
-                    onSafeAreaChange = if (isDevBuild) {
-                        { updated ->
-                            val normalized = updated.withLeftSafeWidth(updated.effectiveLeftSafePx)
-                            safeArea = normalized
-                            settingsStore?.setSafeArea(normalized)
-                            if (activeMode != CastMode.NONE) {
-                                onLiveSettingsUpdate?.invoke(buildSettings(overrideSafeArea = normalized))
-                            }
-                        }
-                    } else {
-                        null
-                    },
+                    safeArea = DisplaySafeArea.NONE,
                     showDashSimOverlay = effectiveShowDashSimOverlay,
                     onShowDashSimOverlayChange = if (isDevBuild) {
                         { enabled ->
@@ -365,9 +354,18 @@ fun App(
                     onSetFullscreenLandscape = onSetFullscreenLandscape,
                     accessibilityEnabled = accessibilityEnabled,
                     autoStartAaServer = autoStartAaServer,
+                    onOpenAccessibilityGuide = { showA11yGuide = true },
                     onOpenSettings = { showSettings = true },
                     onStart = { controller.start(buildSettings()) },
                     onStop = { controller.stop() },
+                )
+            }
+
+            if (showA11yGuide) {
+                AccessibilityGuideDialog(
+                    onOpenAccessibilitySettings = { onOpenAccessibilitySettings?.invoke() },
+                    onOpenAppDetailsSettings = { onOpenAppDetailsSettings?.invoke() },
+                    onDismiss = { showA11yGuide = false },
                 )
             }
         }

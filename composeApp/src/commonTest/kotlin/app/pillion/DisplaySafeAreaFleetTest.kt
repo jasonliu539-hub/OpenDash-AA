@@ -57,7 +57,8 @@ class DisplaySafeAreaFleetTest {
 
     @Test
     fun left_safe_area_snaps_within_0_to_64_px_with_2px_step_and_zero_vertical_padding() {
-        assertEquals(54, DisplaySafeArea.DEFAULT_LEFT_SAFE_PX)
+        assertEquals(0, DisplaySafeArea.DEFAULT_LEFT_SAFE_PX)
+        assertEquals(0, DisplaySafeArea().effectiveLeftSafePx)
         assertEquals(0, DisplaySafeArea.snapLeftSafePx(-10))
         assertEquals(0, DisplaySafeArea.snapLeftSafePx(0))
         assertEquals(20, DisplaySafeArea.snapLeftSafePx(20))
