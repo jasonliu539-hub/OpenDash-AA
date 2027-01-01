@@ -32,12 +32,17 @@ enum class HandlebarCursorAction {
     MOVE_PREV,
     MOVE_NEXT,
     SELECT,
+    JUMP_RIGHT_DOCK,
     BACK,
 }
 
 /**
- * Distinguishes single-press vs double-press on the two Yamaha handlebar buttons (`+` / `-`)
- * with immediate flush when the opposite button is pressed so alternating navigation stays snappy.
+ * Distinguishes single-press, double-press, and (on `+`) triple-press on the two Yamaha handlebar
+ * buttons (`+` / `-`) with immediate flush when the opposite button is pressed:
+ * - Single `+` / `-`: `MOVE_PREV` / `MOVE_NEXT` (native AA rotary `-1` / `+1`)
+ * - Double `-`: immediate `SELECT` (`DPAD_CENTER`)
+ * - Double `+`: `JUMP_RIGHT_DOCK` (`DPAD_RIGHT`, jumps AA focus into the right-hand dock rail)
+ * - Triple `+`: immediate `BACK` (`KEYCODE_BACK`)
  */
 class HandlebarDoubleTapDetector(
     private val scope: CoroutineScope,
@@ -46,6 +51,7 @@ class HandlebarDoubleTapDetector(
 ) {
     private val lock = Any()
     private var pendingButton: HandlebarButton? = null
+    private var pendingCount: Int = 0
     private var pendingJob: Job? = null
 
     fun onPress(rawButton: HandlebarButton, swapped: Boolean = false): String {
@@ -61,31 +67,62 @@ class HandlebarDoubleTapDetector(
         synchronized(lock) {
             val prev = pendingButton
             if (prev == button) {
-                // Double press on the same button within the window -> SELECT (-) or BACK (+)
+                val newCount = pendingCount + 1
                 pendingJob?.cancel()
                 pendingJob = null
-                pendingButton = null
-                val action = when (button) {
-                    HandlebarButton.DOWN_MINUS -> HandlebarCursorAction.SELECT
-                    HandlebarButton.UP_PLUS -> HandlebarCursorAction.BACK
+                if (button == HandlebarButton.DOWN_MINUS && newCount >= 2) {
+                    // Double-press DOWN (-) -> immediate SELECT
+                    pendingButton = null
+                    pendingCount = 0
+                    immediateAction = HandlebarCursorAction.SELECT
+                    summary = "AA Cursor -> SELECT (double-tap)"
+                } else if (button == HandlebarButton.UP_PLUS && newCount >= 3) {
+                    // Triple-press UP (+) -> immediate BACK
+                    pendingButton = null
+                    pendingCount = 0
+                    immediateAction = HandlebarCursorAction.BACK
+                    summary = "AA Cursor -> BACK (triple-tap)"
+                } else {
+                    // Double-press UP (+): wait briefly for optional 3rd press (BACK), else fire JUMP_RIGHT_DOCK
+                    pendingCount = newCount
+                    val expectedCount = newCount
+                    val actionToFire = actionFor(button, expectedCount)
+                    pendingJob = scope.launch {
+                        delay(doubleTapWindowMs)
+                        val toFire = synchronized(lock) {
+                            if (pendingButton == button && pendingCount == expectedCount) {
+                                pendingButton = null
+                                pendingCount = 0
+                                pendingJob = null
+                                actionToFire
+                            } else {
+                                null
+                            }
+                        }
+                        if (toFire != null) {
+                            onAction(toFire)
+                        }
+                    }
+                    summary = "AA Cursor -> ${actionToFire.name} (awaiting triple-tap)"
                 }
-                immediateAction = action
-                summary = "AA Cursor -> ${action.name} (double-tap)"
             } else {
-                if (prev != null) {
-                    // Opposite button pressed while waiting: flush previous single press immediately
+                if (prev != null && pendingCount > 0) {
+                    // Opposite button pressed while waiting: flush previous pending press(es) immediately
                     pendingJob?.cancel()
                     pendingJob = null
+                    immediateAction = actionFor(prev, pendingCount)
                     pendingButton = null
-                    immediateAction = singleActionFor(prev)
+                    pendingCount = 0
                 }
                 pendingButton = button
-                val single = singleActionFor(button)
+                pendingCount = 1
+                val single = actionFor(button, 1)
                 pendingJob = scope.launch {
                     delay(doubleTapWindowMs)
                     val toFire = synchronized(lock) {
-                        if (pendingButton == button) {
+                        if (pendingButton == button && pendingCount == 1) {
                             pendingButton = null
+                            pendingCount = 0
                             pendingJob = null
                             single
                         } else {
@@ -99,7 +136,7 @@ class HandlebarDoubleTapDetector(
                 summary = if (immediateAction != null) {
                     "AA Cursor -> ${immediateAction.name} + pending ${single.name}"
                 } else {
-                    "AA Cursor -> ${single.name} (awaiting double-tap)"
+                    "AA Cursor -> ${single.name} (awaiting multi-tap)"
                 }
             }
         }
@@ -113,12 +150,20 @@ class HandlebarDoubleTapDetector(
             pendingJob?.cancel()
             pendingJob = null
             pendingButton = null
+            pendingCount = 0
         }
     }
 
-    private fun singleActionFor(button: HandlebarButton): HandlebarCursorAction = when (button) {
-        HandlebarButton.UP_PLUS -> HandlebarCursorAction.MOVE_PREV
-        HandlebarButton.DOWN_MINUS -> HandlebarCursorAction.MOVE_NEXT
+    private fun actionFor(button: HandlebarButton, count: Int): HandlebarCursorAction = when (button) {
+        HandlebarButton.UP_PLUS -> when {
+            count >= 3 -> HandlebarCursorAction.BACK
+            count == 2 -> HandlebarCursorAction.JUMP_RIGHT_DOCK
+            else -> HandlebarCursorAction.MOVE_PREV
+        }
+        HandlebarButton.DOWN_MINUS -> when {
+            count >= 2 -> HandlebarCursorAction.SELECT
+            else -> HandlebarCursorAction.MOVE_NEXT
+        }
     }
 
     companion object {

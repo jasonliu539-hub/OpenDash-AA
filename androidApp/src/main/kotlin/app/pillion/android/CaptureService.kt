@@ -378,6 +378,10 @@ class CaptureService : Service() {
                 src.handleAaKeyClick(KeyEvent.KEYCODE_DPAD_CENTER)
                 Logger.d("aa-cursor: native DPAD_CENTER (select)")
             }
+            HandlebarCursorAction.JUMP_RIGHT_DOCK -> {
+                src.handleAaKeyClick(KeyEvent.KEYCODE_DPAD_RIGHT)
+                Logger.d("aa-cursor: native DPAD_RIGHT (jump right dock)")
+            }
             HandlebarCursorAction.BACK -> {
                 src.handleAaKeyClick(KeyEvent.KEYCODE_BACK)
                 Logger.d("aa-cursor: native BACK")

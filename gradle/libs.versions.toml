@@ -1,7 +1,7 @@
 [versions]
 # Single source of truth for the app's user-facing version — read by androidApp's versionName
 # and generated into composeApp's AppInfo actual (library modules have no BuildConfig).
-app-versionName = "0.5.7"
+app-versionName = "0.5.8"
 agp = "9.0.1"
 android-compileSdk = "36"
 android-minSdk = "24"

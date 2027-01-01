@@ -1055,52 +1055,54 @@ def run_gui(server: XmaxSimulatorServer, port: int, monitor_inch: float = 27.0) 
 
     def poll_events() -> None:
         assert server.event_queue is not None
-        updated_frame = False
-        while True:
-            try:
-                kind, data = server.event_queue.get_nowait()
-            except queue.Empty:
-                break
-            if kind == "connected":
-                prof: CcuModelProfile = data["profile"]
-                status_lbl.configure(
-                    text=f"已連線 ({data['peer']}) — 握手中 ({prof.part_number})…",
-                    fg="#FFF176",
+        try:
+            updated_frame = False
+            while True:
+                try:
+                    kind, data = server.event_queue.get_nowait()
+                except queue.Empty:
+                    break
+                if kind == "connected":
+                    prof: CcuModelProfile = data["profile"]
+                    status_lbl.configure(
+                        text=f"已連線 ({data['peer']}) — 握手中 ({prof.part_number})…",
+                        fg="#FFF176",
+                    )
+                elif kind == "authenticated":
+                    prof = data["profile"]
+                    status_lbl.configure(
+                        text=f"S23U 驗證通過 — {prof.part_number} (目標視窗 {prof.expected_width}×{prof.expected_height})",
+                        fg="#69F0AE",
+                    )
+                elif kind == "frame":
+                    last_frame_data.update(data)
+                    updated_frame = True
+                elif kind == "ignition_off":
+                    last_frame_data.clear()
+                    updated_frame = False
+                    refresh_canvas()
+                    status_lbl.configure(
+                        text=f"🔌 已模擬熄火（由車機接收端主動切斷 TCP 連線 / EOF）— 等待下次手動啟動 (Port {port})…",
+                        fg="#FF8A80",
+                    )
+                elif kind == "disconnected":
+                    status_lbl.configure(text=f"手機已斷線 — 等待重新連線 (Port {port})…", fg="#4FC3F7")
+
+            if updated_frame and "image" in last_frame_data:
+                d = last_frame_data
+                ok_str = "1:1 OK" if d["size_ok"] else f"SIZE ERR (expect {d['expected_w']}×{d['expected_h']})"
+                metrics_lbl.configure(
+                    text=(
+                        f"Bitmap: {d['width']} × {d['height']} [{ok_str}]  |  "
+                        f"JPEG: {d['jpeg_kb']:5.1f} KB  |  "
+                        f"FPS: {d['fps']:4.1f}  |  "
+                        f"Seq: #{d['seq']}  |  CRC: OK"
+                    ),
+                    fg="#FFD54F" if d["size_ok"] else "#FF5252",
                 )
-            elif kind == "authenticated":
-                prof = data["profile"]
-                status_lbl.configure(
-                    text=f"S23U 驗證通過 — {prof.part_number} (目標視窗 {prof.expected_width}×{prof.expected_height})",
-                    fg="#69F0AE",
-                )
-            elif kind == "frame":
-                last_frame_data.update(data)
-                updated_frame = True
-            elif kind == "ignition_off":
-                last_frame_data.clear()
                 refresh_canvas()
-                status_lbl.configure(
-                    text=f"🔌 已模擬熄火（由車機接收端主動切斷 TCP 連線 / EOF）— 等待下次手動啟動 (Port {port})…",
-                    fg="#FF8A80",
-                )
-            elif kind == "disconnected":
-                status_lbl.configure(text=f"手機已斷線 — 等待重新連線 (Port {port})…", fg="#4FC3F7")
-
-        if updated_frame:
-            d = last_frame_data
-            ok_str = "1:1 OK" if d["size_ok"] else f"SIZE ERR (expect {d['expected_w']}×{d['expected_h']})"
-            metrics_lbl.configure(
-                text=(
-                    f"Bitmap: {d['width']} × {d['height']} [{ok_str}]  |  "
-                    f"JPEG: {d['jpeg_kb']:5.1f} KB  |  "
-                    f"FPS: {d['fps']:4.1f}  |  "
-                    f"Seq: #{d['seq']}  |  CRC: OK"
-                ),
-                fg="#FFD54F" if d["size_ok"] else "#FF5252",
-            )
-            refresh_canvas()
-
-        root.after(16, poll_events)
+        finally:
+            root.after(16, poll_events)
 
     refresh_canvas()
     poll_adb()

@@ -6,6 +6,15 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.8] - 2027-01-02
+
+### Improved
+- **Cross-panel jump into Android Auto right-hand dock rail (`DPAD_RIGHT`).** Double-pressing `+`
+  now sends native `KEYCODE_DPAD_RIGHT` to jump AA's focus ring directly into the right-hand Coolwalk
+  dock rail (Maps, Music, All Apps, Gemini) without any stateful overlay; triple-pressing `+` sends
+  `KEYCODE_BACK`, while single `+`/`-` drives native rotary focus and double-pressing `-` selects
+  (`DPAD_CENTER`).
+
 ## [0.5.7] - 2027-01-02
 
 ### Changed

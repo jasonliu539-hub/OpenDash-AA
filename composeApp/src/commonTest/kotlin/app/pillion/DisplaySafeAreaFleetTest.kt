@@ -262,8 +262,18 @@ class DisplaySafeAreaFleetTest {
             detector.onPress(HandlebarButton.DOWN_MINUS)
             assertEquals(listOf(HandlebarCursorAction.SELECT), synchronized(actions) { actions.toList() })
 
-            // Double press UP (+) -> BACK
+            // Double press UP (+) -> JUMP_RIGHT_DOCK (after window)
             synchronized(actions) { actions.clear() }
+            detector.onPress(HandlebarButton.UP_PLUS)
+            sleepMs(20L)
+            detector.onPress(HandlebarButton.UP_PLUS)
+            sleepMs(140L)
+            assertEquals(listOf(HandlebarCursorAction.JUMP_RIGHT_DOCK), synchronized(actions) { actions.toList() })
+
+            // Triple press UP (+) -> immediate BACK
+            synchronized(actions) { actions.clear() }
+            detector.onPress(HandlebarButton.UP_PLUS)
+            sleepMs(20L)
             detector.onPress(HandlebarButton.UP_PLUS)
             sleepMs(20L)
             detector.onPress(HandlebarButton.UP_PLUS)
