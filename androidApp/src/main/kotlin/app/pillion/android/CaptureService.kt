@@ -22,9 +22,6 @@ import android.view.KeyEvent
 import app.pillion.MainActivity
 import app.pillion.android.aa.AaDashScreenSource
 import app.pillion.android.aa.AaServerAccessibilityService
-import app.pillion.core.AaCursorZone
-import app.pillion.core.AaDockFocusController
-import app.pillion.core.AaNavigationEffect
 import app.pillion.core.CastMode
 import app.pillion.core.DashDpi
 import app.pillion.core.DashMarginColor
@@ -81,7 +78,6 @@ class CaptureService : Service() {
     @Volatile private var handlebarControlMode = HandlebarControlMode.AA_CURSOR
     @Volatile private var handlebarMediaEnabled = true
     @Volatile private var swapHandlebarMedia = false
-    private val aaDockFocusController = AaDockFocusController()
     private val handlebarTapDetector = HandlebarDoubleTapDetector(scope) { action ->
         dispatchAaCursorAction(action)
     }
@@ -222,17 +218,6 @@ class CaptureService : Service() {
             },
             onRoadNameChanged = { roadName ->
                 engine?.updateRoadName(roadName)
-            },
-            dockHighlightSlotProvider = {
-                if (handlebarControlMode == HandlebarControlMode.AA_CURSOR) {
-                    aaDockFocusController.activeHighlightSlot()
-                } else {
-                    null
-                }
-            },
-            isInAppDrawerProvider = {
-                handlebarControlMode == HandlebarControlMode.AA_CURSOR &&
-                    aaDockFocusController.currentZone == AaCursorZone.APP_DRAWER
             },
         )
         aaSource = source
@@ -380,28 +365,22 @@ class CaptureService : Service() {
 
     private fun dispatchAaCursorAction(action: HandlebarCursorAction) {
         val src = aaSource ?: return
-        when (val effect = aaDockFocusController.onAction(action)) {
-            is AaNavigationEffect.HighlightDockSlot -> {
-                Logger.d("aa-cursor: highlight right-dock slot=${effect.slotIndex}")
+        when (action) {
+            HandlebarCursorAction.MOVE_PREV -> {
+                src.handleAaRotaryDelta(-1)
+                Logger.d("aa-cursor: native rotary delta=-1")
             }
-            is AaNavigationEffect.TapDockSlot -> {
-                src.tapRightDockSlot(
-                    slotIndex = effect.slotIndex,
-                    focusDrawerAfterTap = effect.enterAppDrawer,
-                )
-                Logger.d("aa-cursor: tapped right-dock slot=${effect.slotIndex} enterDrawer=${effect.enterAppDrawer}")
+            HandlebarCursorAction.MOVE_NEXT -> {
+                src.handleAaRotaryDelta(+1)
+                Logger.d("aa-cursor: native rotary delta=+1")
             }
-            is AaNavigationEffect.RotaryStep -> {
-                src.handleAaRotaryDelta(effect.delta)
-                Logger.d("aa-cursor: drawer rotary delta=${effect.delta}")
-            }
-            AaNavigationEffect.DrawerSelectAndReturnToDock -> {
+            HandlebarCursorAction.SELECT -> {
                 src.handleAaKeyClick(KeyEvent.KEYCODE_DPAD_CENTER)
-                Logger.d("aa-cursor: drawer SELECT -> returned to RIGHT_DOCK")
+                Logger.d("aa-cursor: native DPAD_CENTER (select)")
             }
-            AaNavigationEffect.BackAndReturnToDock -> {
+            HandlebarCursorAction.BACK -> {
                 src.handleAaKeyClick(KeyEvent.KEYCODE_BACK)
-                Logger.d("aa-cursor: BACK -> returned to RIGHT_DOCK")
+                Logger.d("aa-cursor: native BACK")
             }
         }
     }
@@ -429,7 +408,6 @@ class CaptureService : Service() {
         )
         if (newMode != handlebarControlMode) {
             handlebarTapDetector.cancel()
-            aaDockFocusController.reset()
             handlebarControlMode = newMode
         }
         swapHandlebarMedia = intent.getBooleanExtra(EXTRA_SWAP_HANDLEBAR_MEDIA, swapHandlebarMedia)
@@ -696,7 +674,6 @@ class CaptureService : Service() {
         }
         stopping = true
         handlebarTapDetector.cancel()
-        aaDockFocusController.reset()
         val localAa = aaSource
         val shouldAutoStopAa = aaDirectEnabled && autoStopAaOnExit && aaModeUsedInSession &&
             (localAa?.sawAaServerListeningInSession == true)

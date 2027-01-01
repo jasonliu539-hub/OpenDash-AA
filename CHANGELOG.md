@@ -6,6 +6,24 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.7] - 2027-01-02
+
+### Changed
+- **Pure native NConnect-style Android Auto rotary control.** Removed the synthetic dock highlight
+  overlays and 2-zone state machine so handlebar `▲`/`▼` always drives Android Auto's real native
+  rotary focus ring directly (`KEYCODE_ROTARY_CONTROLLER`), double-press `▼` selects (`DPAD_CENTER`),
+  and double-press `▲` goes back (`KEYCODE_BACK`) with a crisp `350 ms` double-tap window — 100%
+  WYSIWYG and never out of sync with the screen.
+
+### Fixed
+- **Prevent black screen when tapping the in-AA `OpenDash-AA` Exit icon.** When Android Auto sends
+  `VIDEO_FOCUS_NATIVE` or `CHAN_VID MediaStop` after tapping its built-in Exit icon, `LocalAaClient`
+  now performs a fast background reconnect to `127.0.0.1:5277` so Android Auto immediately relaunches
+  live projection instead of streaming a black screen.
+- **Preserve timestamp in shared diagnostic log filename.** Set `Intent.EXTRA_SUBJECT` and
+  `Intent.EXTRA_TITLE` to the timestamped zip filename (`opendash-aa-logs-yyyyMMdd-HHmmss.zip`) so
+  Samsung Quick Share, Drive, and other share targets keep the timestamped name.
+
 ## [0.5.6] - 2027-01-02
 
 ### Fixed

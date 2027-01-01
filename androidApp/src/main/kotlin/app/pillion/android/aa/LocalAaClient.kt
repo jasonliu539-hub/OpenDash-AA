@@ -760,22 +760,16 @@ internal class LocalAaClient(
                         Logger.d("aa-client: CHAN_VID MediaStart sessionId=$videoSessionId cfgIdx=${start.configurationIndex} ackless=$videoAckless")
                     }
                     Media.MsgType.MEDIA_MESSAGE_STOP_VALUE -> {
-                        Logger.d("aa-client: CHAN_VID MediaStop — reclaiming VIDEO_FOCUS_PROJECTED")
+                        // When user taps the in-AA "OpenDash-AA" Exit icon, AA tears down its
+                        // projected UI and sends MediaStop (causing a black screen if we stay on
+                        // the same session). Seamlessly reconnect to relaunch fresh AA projection!
                         if (running && !reconnectingForConfigChange) {
-                            ioDispatchScope.launch {
-                                delay(180L)
-                                if (running && !reconnectingForConfigChange) {
-                                    val reclaim = Media.VideoFocusNotification.newBuilder()
-                                        .setMode(Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED)
-                                        .setUnsolicited(true)
-                                        .build()
-                                    enqueueProto(
-                                        CHAN_VID,
-                                        Media.MsgType.MEDIA_MESSAGE_VIDEO_FOCUS_NOTIFICATION_VALUE,
-                                        reclaim,
-                                    )
-                                }
-                            }
+                            Logger.d("aa-client: CHAN_VID MediaStop — reconnecting to restore live AA projection")
+                            reconnectingForConfigChange = true
+                            suppressShutdownUntilMs = SystemClock.elapsedRealtime() + EXIT_ICON_RECOVERY_WINDOW_MS
+                            closeActiveTransport(sendByeBye = true)
+                        } else {
+                            Logger.d("aa-client: CHAN_VID MediaStop")
                         }
                     }
                     Media.MsgType.MEDIA_MESSAGE_OPTIONS_VALUE -> Unit
@@ -785,17 +779,17 @@ internal class LocalAaClient(
                             .mergeFrom(body, bodyOffset, bodyLen)
                             .build()
                         val wantNative = req.mode != Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED
-                        if (wantNative) {
-                            // Tapping the built-in "OpenDash-AA" Exit icon inside AA requests VIDEO_FOCUS_NATIVE,
-                            // which would freeze the motorcycle TFT forever since NaviLite has no exit-to-dash command.
-                            // Keep VIDEO_FOCUS_PROJECTED so AA continues streaming seamlessly!
-                            Logger.d("aa-client: AA requested VIDEO_FOCUS_NATIVE (Exit icon); keeping VIDEO_FOCUS_PROJECTED")
-                        }
                         val focus = Media.VideoFocusNotification.newBuilder()
-                            .setMode(Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED)
+                            .setMode(if (wantNative) Media.VideoFocusMode.VIDEO_FOCUS_NATIVE else Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED)
                             .setUnsolicited(false)
                             .build()
                         sendProto(ssl, output, CHAN_VID, Media.MsgType.MEDIA_MESSAGE_VIDEO_FOCUS_NOTIFICATION_VALUE, focus)
+                        if (wantNative && running && !reconnectingForConfigChange) {
+                            Logger.d("aa-client: AA requested VIDEO_FOCUS_NATIVE (Exit icon) — reconnecting to restore live AA screen")
+                            reconnectingForConfigChange = true
+                            suppressShutdownUntilMs = SystemClock.elapsedRealtime() + EXIT_ICON_RECOVERY_WINDOW_MS
+                            closeActiveTransport(sendByeBye = true)
+                        }
                     }
                 }
             }

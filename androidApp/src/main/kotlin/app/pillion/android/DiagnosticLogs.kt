@@ -188,7 +188,8 @@ object DiagnosticLogs {
             val send = Intent(Intent.ACTION_SEND)
                 .setType("application/zip")
                 .putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, "OpenDash-AA diagnostic logs")
+                .putExtra(Intent.EXTRA_SUBJECT, zip.nameWithoutExtension)
+                .putExtra(Intent.EXTRA_TITLE, zip.name)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             appContext.startActivity(
                 Intent.createChooser(send, "Share OpenDash-AA logs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
