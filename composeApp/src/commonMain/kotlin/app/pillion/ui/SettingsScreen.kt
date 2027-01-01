@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pillion.core.AppInfo
+import app.pillion.core.HandlebarControlMode
 import app.pillion.core.MirrorSettings
 import app.pillion.core.ThemeMode
 import app.pillion.core.display.DashCommandLogEntry
@@ -81,8 +82,8 @@ internal fun SettingsScreen(
     onBikeModelId: (String) -> Unit,
     safeArea: DisplaySafeArea,
     onSafeArea: (DisplaySafeArea) -> Unit,
-    handlebarMediaEnabled: Boolean,
-    onHandlebarMediaEnabled: (Boolean) -> Unit,
+    handlebarControlMode: HandlebarControlMode,
+    onHandlebarControlMode: (HandlebarControlMode) -> Unit,
     swapHandlebarMedia: Boolean,
     onSwapHandlebarMedia: (Boolean) -> Unit,
     aaDpi: Int,
@@ -249,16 +250,38 @@ internal fun SettingsScreen(
 
         Spacer(Modifier.height(22.dp))
 
-        // 2b. Left Handlebar Button Media Control (svc 51 / svc 52)
+        // 2b. Left Handlebar Button Control (AA Cursor / Media Skip / Off)
         SectionHeader(s.sectionHandlebarMedia)
         SettingsGroup {
-            SwitchRow(
-                title = s.labelEnableHandlebarMedia,
-                subtitle = s.descEnableHandlebarMedia,
-                checked = handlebarMediaEnabled,
-                onCheckedChange = onHandlebarMediaEnabled,
-            )
-            if (handlebarMediaEnabled) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    val modes = listOf(
+                        HandlebarControlMode.AA_CURSOR to s.labelHandlebarModeAaCursor,
+                        HandlebarControlMode.MEDIA_SKIP to s.labelHandlebarModeMediaSkip,
+                        HandlebarControlMode.OFF to s.labelHandlebarModeOff,
+                    )
+                    modes.forEachIndexed { idx, (mode, label) ->
+                        SegmentedButton(
+                            selected = handlebarControlMode == mode,
+                            onClick = { onHandlebarControlMode(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = when (handlebarControlMode) {
+                        HandlebarControlMode.AA_CURSOR -> s.descHandlebarModeAaCursor
+                        HandlebarControlMode.MEDIA_SKIP -> s.descHandlebarModeMediaSkip
+                        HandlebarControlMode.OFF -> s.descHandlebarModeOff
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (handlebarControlMode != HandlebarControlMode.OFF) {
                 GroupDivider()
                 SwitchRow(
                     title = s.labelSwapHandlebarMedia,

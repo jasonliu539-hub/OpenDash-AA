@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity() {
             .putExtra(CaptureService.EXTRA_MAX_FPS, settings.maxFps)
             .putExtra(CaptureService.EXTRA_AUTO_START_AA, settings.autoStartAaServer)
             .putExtra(CaptureService.EXTRA_AUTO_STOP_AA, settings.autoStopAaServer)
+            .putExtra(CaptureService.EXTRA_HANDLEBAR_CONTROL_MODE, settings.handlebarControlMode.name)
             .putExtra(CaptureService.EXTRA_HANDLEBAR_MEDIA_ENABLED, settings.handlebarMediaEnabled)
             .putExtra(CaptureService.EXTRA_SWAP_HANDLEBAR_MEDIA, settings.swapHandlebarMedia)
             .putExtra(CaptureService.EXTRA_SIM_ENABLED, settings.simulatorEnabled)

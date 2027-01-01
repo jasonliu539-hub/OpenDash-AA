@@ -232,6 +232,12 @@ internal class AaDashScreenSource(
         }
     }
 
+    fun handleAaRotaryDelta(delta: Int) {
+        if (contentMode == DashContentMode.ANDROID_AUTO) {
+            aaClient.sendRotaryDelta(delta)
+        }
+    }
+
     override fun latestFrame(): ByteArray? {
         val w = viewportWidth
         val h = viewportHeight

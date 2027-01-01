@@ -6,6 +6,23 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] - 2027-01-01
+
+### Added
+- **Android Auto rotary cursor control via Yamaha handlebar `+`/`-` buttons.** Supports switching apps
+  (Maps, Spotify, dock icons, and buttons) directly from the handlebar: single press `+`/`-` moves the AA
+  focus ring (`KEYCODE_ROTARY_CONTROLLER`), double-press `-` selects (`DPAD_CENTER`), and double-press `+`
+  goes back (`KEYCODE_BACK`).
+- **3-way handlebar control mode in Settings.** Switch live between **AA Cursor** (default), **Media Skip**,
+  and **Off**, with direction swap support.
+- **Standard vs Dev Android build flavors.** `standard` (`OpenDash-AA`) provides a clean rider UI with
+  3-tier image quality presets (`流暢` / `均衡` / `高畫質`) and diagnostic log export, while `dev`
+  (`OpenDash-AA Dev`, installable side-by-side) retains all calibration, safe-area, DPI, simulator, and
+  packet-sniffer tools.
+
+### Changed
+- Completed full user-facing rebrand from `Pillion` / `Pillion AA` to `OpenDash-AA`.
+
 ## [0.5.1] - 2026-12-30
 
 ### Added

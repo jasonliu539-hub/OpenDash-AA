@@ -324,6 +324,25 @@ internal class LocalAaClient(
         }
     }
 
+    /**
+     * Send an Android Auto rotary encoder step (`KEYCODE_ROTARY_CONTROLLER = 65536`) to move the
+     * AA focus ring across apps, dock icons, and buttons (`delta < 0` = previous/up, `delta > 0` = next/down).
+     */
+    fun sendRotaryDelta(delta: Int) {
+        if (delta == 0) return
+        val report = Input.InputReport.newBuilder()
+            .setTimestamp(SystemClock.elapsedRealtime() * 1_000_000L)
+            .setRelativeEvent(
+                Input.RelativeEvent.newBuilder().addData(
+                    Input.RelativeEvent_Rel.newBuilder()
+                        .setKeycode(KEYCODE_ROTARY_CONTROLLER)
+                        .setDelta(delta),
+                ),
+            )
+            .build()
+        enqueueProto(CHAN_INP, Input.MsgType.EVENT_VALUE, report)
+    }
+
     private fun enqueueKeyState(keycode: Int, isDown: Boolean) {
         val report = Input.InputReport.newBuilder()
             .setTimestamp(SystemClock.elapsedRealtime() * 1_000_000L)
@@ -1236,6 +1255,7 @@ internal class LocalAaClient(
 
         private const val VIDEO_MAX_UNACKED = 4
         private const val VEHICLE_TYPE_MOTORCYCLE = 3
+        private const val KEYCODE_ROTARY_CONTROLLER = 65536
 
         private val SUPPORTED_KEYCODES = listOf(
             KeyEvent.KEYCODE_BACK,
@@ -1252,6 +1272,7 @@ internal class LocalAaClient(
             KeyEvent.KEYCODE_SEARCH,
             KeyEvent.KEYCODE_PLUS,
             KeyEvent.KEYCODE_MINUS,
+            KEYCODE_ROTARY_CONTROLLER,
         ).distinct().sorted()
 
         private fun evenMargin(v: Int): Int = ((v.coerceAtLeast(0) + 1) / 2) * 2

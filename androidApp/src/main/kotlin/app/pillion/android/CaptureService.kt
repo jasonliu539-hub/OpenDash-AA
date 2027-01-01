@@ -28,6 +28,10 @@ import app.pillion.core.DashMarginColor
 import app.pillion.core.DashMargins
 import app.pillion.core.DashResolution
 import app.pillion.core.DashSize
+import app.pillion.core.HandlebarButton
+import app.pillion.core.HandlebarControlMode
+import app.pillion.core.HandlebarCursorAction
+import app.pillion.core.HandlebarDoubleTapDetector
 import app.pillion.core.Logger
 import app.pillion.core.MirrorEngine
 import app.pillion.core.MirrorSettings
@@ -71,8 +75,12 @@ class CaptureService : Service() {
     private var aaSource: AaDashScreenSource? = null
     @Volatile private var autoStartAaEnabled = true
     @Volatile private var autoStopAaOnExit = false
+    @Volatile private var handlebarControlMode = HandlebarControlMode.AA_CURSOR
     @Volatile private var handlebarMediaEnabled = true
     @Volatile private var swapHandlebarMedia = false
+    private val handlebarTapDetector = HandlebarDoubleTapDetector(scope) { action ->
+        dispatchAaCursorAction(action)
+    }
     @Volatile private var aaModeUsedInSession = false
     @Volatile private var lastAutoStartRequestMs = 0L
     @Volatile private var lastAutoRestartRequestMs = 0L
@@ -163,6 +171,10 @@ class CaptureService : Service() {
         autoStartAaEnabled = intent?.getBooleanExtra(EXTRA_AUTO_START_AA, true) ?: true
         autoStopAaOnExit = intent?.getBooleanExtra(EXTRA_AUTO_STOP_AA, true) ?: true
         handlebarMediaEnabled = intent?.getBooleanExtra(EXTRA_HANDLEBAR_MEDIA_ENABLED, true) ?: true
+        handlebarControlMode = HandlebarControlMode.fromName(
+            intent?.getStringExtra(EXTRA_HANDLEBAR_CONTROL_MODE),
+            fallback = if (handlebarMediaEnabled) HandlebarControlMode.AA_CURSOR else HandlebarControlMode.OFF,
+        )
         swapHandlebarMedia = intent?.getBooleanExtra(EXTRA_SWAP_HANDLEBAR_MEDIA, false) ?: false
         aaModeUsedInSession = contentMode == DashContentMode.ANDROID_AUTO
         lastAutoStartRequestMs = 0L
@@ -300,32 +312,22 @@ class CaptureService : Service() {
         }
 
         val actionSummary = when (svc) {
-            NAVILITE_SVC_HANDLEBAR_PLUS -> {
-                if (!handlebarMediaEnabled) {
-                    "Ignored (Handlebar media disabled)"
-                } else {
-                    val keyCode = if (swapHandlebarMedia) {
-                        KeyEvent.KEYCODE_MEDIA_PREVIOUS
-                    } else {
-                        KeyEvent.KEYCODE_MEDIA_NEXT
-                    }
-                    val label = if (swapHandlebarMedia) "PREVIOUS_TRACK" else "NEXT_TRACK"
-                    dispatchSystemMediaKey(keyCode)
-                    "Media -> $label"
-                }
-            }
+            NAVILITE_SVC_HANDLEBAR_PLUS,
             NAVILITE_SVC_HANDLEBAR_MINUS -> {
-                if (!handlebarMediaEnabled) {
-                    "Ignored (Handlebar media disabled)"
-                } else {
-                    val keyCode = if (swapHandlebarMedia) {
-                        KeyEvent.KEYCODE_MEDIA_NEXT
-                    } else {
-                        KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                val isPlus = svc == NAVILITE_SVC_HANDLEBAR_PLUS
+                when (handlebarControlMode) {
+                    HandlebarControlMode.OFF -> "Ignored (Handlebar control off)"
+                    HandlebarControlMode.AA_CURSOR -> {
+                        val btn = if (isPlus) HandlebarButton.UP_PLUS else HandlebarButton.DOWN_MINUS
+                        handlebarTapDetector.onPress(btn, swapped = swapHandlebarMedia)
                     }
-                    val label = if (swapHandlebarMedia) "NEXT_TRACK" else "PREVIOUS_TRACK"
-                    dispatchSystemMediaKey(keyCode)
-                    "Media -> $label"
+                    HandlebarControlMode.MEDIA_SKIP -> {
+                        val nextTrack = if (isPlus) !swapHandlebarMedia else swapHandlebarMedia
+                        val keyCode = if (nextTrack) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                        val label = if (nextTrack) "NEXT_TRACK" else "PREVIOUS_TRACK"
+                        dispatchSystemMediaKey(keyCode)
+                        "Media -> $label"
+                    }
                 }
             }
             else -> "Observed CCU packet"
@@ -350,6 +352,17 @@ class CaptureService : Service() {
         }
     }
 
+    private fun dispatchAaCursorAction(action: HandlebarCursorAction) {
+        val src = aaSource ?: return
+        when (action) {
+            HandlebarCursorAction.MOVE_PREV -> src.handleAaRotaryDelta(-1)
+            HandlebarCursorAction.MOVE_NEXT -> src.handleAaRotaryDelta(+1)
+            HandlebarCursorAction.SELECT -> src.handleAaKeyClick(KeyEvent.KEYCODE_DPAD_CENTER)
+            HandlebarCursorAction.BACK -> src.handleAaKeyClick(KeyEvent.KEYCODE_BACK)
+        }
+        Logger.d("aa-cursor: dispatched $action")
+    }
+
     private fun dispatchSystemMediaKey(keyCode: Int) {
         val audioManager = getSystemService(AudioManager::class.java) ?: return
         val downTime = SystemClock.uptimeMillis()
@@ -367,6 +380,14 @@ class CaptureService : Service() {
 
     private fun applyLiveSettingsIntent(intent: Intent) {
         handlebarMediaEnabled = intent.getBooleanExtra(EXTRA_HANDLEBAR_MEDIA_ENABLED, handlebarMediaEnabled)
+        val newMode = HandlebarControlMode.fromName(
+            intent.getStringExtra(EXTRA_HANDLEBAR_CONTROL_MODE),
+            fallback = handlebarControlMode,
+        )
+        if (newMode != handlebarControlMode) {
+            handlebarTapDetector.cancel()
+            handlebarControlMode = newMode
+        }
         swapHandlebarMedia = intent.getBooleanExtra(EXTRA_SWAP_HANDLEBAR_MEDIA, swapHandlebarMedia)
         val source = aaSource ?: return
         val contentMode = runCatching {
@@ -620,6 +641,7 @@ class CaptureService : Service() {
             return
         }
         stopping = true
+        handlebarTapDetector.cancel()
         val localAa = aaSource
         val shouldAutoStopAa = aaDirectEnabled && autoStopAaOnExit && aaModeUsedInSession &&
             (localAa?.sawAaServerListeningInSession == true)
@@ -756,6 +778,7 @@ class CaptureService : Service() {
         const val EXTRA_DYNAMIC_JPEG_Q = "dynamicJpegQuality"
         const val EXTRA_AUTO_START_AA = "autoStartAa"
         const val EXTRA_AUTO_STOP_AA = "autoStopAa"
+        const val EXTRA_HANDLEBAR_CONTROL_MODE = "handlebarControlMode"
         const val EXTRA_HANDLEBAR_MEDIA_ENABLED = "handlebarMediaEnabled"
         const val EXTRA_SWAP_HANDLEBAR_MEDIA = "swapHandlebarMedia"
 

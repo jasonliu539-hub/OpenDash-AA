@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import app.pillion.core.CastMode
 import app.pillion.core.DashAppCatalog
 import app.pillion.core.DashSetup
+import app.pillion.core.HandlebarControlMode
 import app.pillion.core.MirrorController
 import app.pillion.core.MirrorSettings
 import app.pillion.core.SettingsStore
@@ -129,8 +130,8 @@ fun App(
             var showDashSimOverlay by remember {
                 mutableStateOf(settingsStore?.showDashSimOverlay() ?: true)
             }
-            var handlebarMediaEnabled by remember {
-                mutableStateOf(settingsStore?.handlebarMediaEnabled() ?: true)
+            var handlebarControlMode by remember {
+                mutableStateOf(settingsStore?.handlebarControlMode() ?: HandlebarControlMode.AA_CURSOR)
             }
             var swapHandlebarMedia by remember {
                 mutableStateOf(settingsStore?.swapHandlebarMedia() ?: false)
@@ -154,7 +155,7 @@ fun App(
                 overrideAutoStart: Boolean = autoStartAaServer,
                 overrideAutoStop: Boolean = autoStopAaServer,
                 overrideShowSimOverlay: Boolean = showDashSimOverlay,
-                overrideHandlebarMedia: Boolean = handlebarMediaEnabled,
+                overrideHandlebarMode: HandlebarControlMode = handlebarControlMode,
                 overrideSwapHandlebarMedia: Boolean = swapHandlebarMedia,
             ): MirrorSettings = MirrorSettings(
                 quality = overrideDynamicQ,
@@ -171,7 +172,8 @@ fun App(
                 autoStartAaServer = overrideAutoStart,
                 autoStopAaServer = overrideAutoStop,
                 showDashSimOverlay = isDevBuild && overrideShowSimOverlay,
-                handlebarMediaEnabled = overrideHandlebarMedia,
+                handlebarControlMode = overrideHandlebarMode,
+                handlebarMediaEnabled = overrideHandlebarMode != HandlebarControlMode.OFF,
                 swapHandlebarMedia = overrideSwapHandlebarMedia,
             )
 
@@ -222,12 +224,12 @@ fun App(
                             onLiveSettingsUpdate?.invoke(buildSettings(overrideSafeArea = normalized))
                         }
                     },
-                    handlebarMediaEnabled = handlebarMediaEnabled,
-                    onHandlebarMediaEnabled = {
-                        handlebarMediaEnabled = it
-                        settingsStore?.setHandlebarMediaEnabled(it)
+                    handlebarControlMode = handlebarControlMode,
+                    onHandlebarControlMode = {
+                        handlebarControlMode = it
+                        settingsStore?.setHandlebarControlMode(it)
                         if (activeMode != CastMode.NONE) {
-                            onLiveSettingsUpdate?.invoke(buildSettings(overrideHandlebarMedia = it))
+                            onLiveSettingsUpdate?.invoke(buildSettings(overrideHandlebarMode = it))
                         }
                     },
                     swapHandlebarMedia = swapHandlebarMedia,

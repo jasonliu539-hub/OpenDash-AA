@@ -79,6 +79,9 @@ interface SettingsStore {
     fun showDashSimOverlay(): Boolean = true
     fun setShowDashSimOverlay(enabled: Boolean) {}
 
+    fun handlebarControlMode(): HandlebarControlMode = HandlebarControlMode.AA_CURSOR
+    fun setHandlebarControlMode(mode: HandlebarControlMode) {}
+
     fun handlebarMediaEnabled(): Boolean = true
     fun setHandlebarMediaEnabled(enabled: Boolean) {}
 

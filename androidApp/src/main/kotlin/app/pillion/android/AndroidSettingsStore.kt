@@ -5,6 +5,7 @@ import app.pillion.core.DashDpi
 import app.pillion.core.DashMargins
 import app.pillion.core.DashMarginColor
 import app.pillion.core.DashResolution
+import app.pillion.core.HandlebarControlMode
 import app.pillion.core.MirrorSettings
 import app.pillion.core.SettingsStore
 import app.pillion.core.ThemeMode
@@ -185,6 +186,25 @@ class AndroidSettingsStore(context: Context) : SettingsStore {
         prefs.edit().putBoolean(KEY_SHOW_DASH_SIM_OVERLAY, enabled).apply()
     }
 
+    override fun handlebarControlMode(): HandlebarControlMode {
+        val stored = prefs.getString(KEY_HANDLEBAR_CONTROL_MODE, null)
+        if (stored != null) {
+            return HandlebarControlMode.fromName(stored, HandlebarControlMode.AA_CURSOR)
+        }
+        return if (prefs.getBoolean(KEY_HANDLEBAR_MEDIA_ENABLED, true)) {
+            HandlebarControlMode.AA_CURSOR
+        } else {
+            HandlebarControlMode.OFF
+        }
+    }
+
+    override fun setHandlebarControlMode(mode: HandlebarControlMode) {
+        prefs.edit()
+            .putString(KEY_HANDLEBAR_CONTROL_MODE, mode.name)
+            .putBoolean(KEY_HANDLEBAR_MEDIA_ENABLED, mode != HandlebarControlMode.OFF)
+            .apply()
+    }
+
     override fun handlebarMediaEnabled(): Boolean =
         prefs.getBoolean(KEY_HANDLEBAR_MEDIA_ENABLED, true)
 
@@ -223,6 +243,7 @@ class AndroidSettingsStore(context: Context) : SettingsStore {
         const val KEY_AUTO_START_AA = "auto_start_aa_server"
         const val KEY_AUTO_STOP_AA = "auto_stop_aa_server"
         const val KEY_SHOW_DASH_SIM_OVERLAY = "show_dash_sim_overlay"
+        const val KEY_HANDLEBAR_CONTROL_MODE = "handlebar_control_mode"
         const val KEY_HANDLEBAR_MEDIA_ENABLED = "handlebar_media_enabled"
         const val KEY_SWAP_HANDLEBAR_MEDIA = "swap_handlebar_media"
     }

@@ -27,6 +27,7 @@ data class MirrorSettings(
     val autoStartAaServer: Boolean = true,
     val autoStopAaServer: Boolean = true,
     val showDashSimOverlay: Boolean = true,
+    val handlebarControlMode: HandlebarControlMode = HandlebarControlMode.AA_CURSOR,
     val handlebarMediaEnabled: Boolean = true,
     val swapHandlebarMedia: Boolean = false,
 ) {

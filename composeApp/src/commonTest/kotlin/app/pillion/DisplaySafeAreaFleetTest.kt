@@ -2,6 +2,9 @@ package app.pillion
 
 import app.pillion.core.ByteChannel
 import app.pillion.core.DashSize
+import app.pillion.core.HandlebarButton
+import app.pillion.core.HandlebarCursorAction
+import app.pillion.core.HandlebarDoubleTapDetector
 import app.pillion.core.MirrorEngine
 import app.pillion.core.ScreenSource
 import app.pillion.core.encodeRoadNameUtf8
@@ -240,5 +243,46 @@ class DisplaySafeAreaFleetTest {
         val decoded = encoded.decodeToString()
         assertEquals("中".repeat(21), decoded)
         assertFalse(decoded.contains('\uFFFD'))
+    }
+
+    @Test
+    fun handlebar_double_tap_detector_maps_nconnect_cursor_actions_and_flushes_opposite() {
+        val job = Job()
+        val scope = CoroutineScope(job)
+        val actions = mutableListOf<HandlebarCursorAction>()
+        val detector = HandlebarDoubleTapDetector(
+            scope = scope,
+            doubleTapWindowMs = 80L,
+            onAction = { synchronized(actions) { actions.add(it) } },
+        )
+        try {
+            // Double press DOWN (-) -> SELECT
+            detector.onPress(HandlebarButton.DOWN_MINUS)
+            sleepMs(20L)
+            detector.onPress(HandlebarButton.DOWN_MINUS)
+            assertEquals(listOf(HandlebarCursorAction.SELECT), synchronized(actions) { actions.toList() })
+
+            // Double press UP (+) -> BACK
+            synchronized(actions) { actions.clear() }
+            detector.onPress(HandlebarButton.UP_PLUS)
+            sleepMs(20L)
+            detector.onPress(HandlebarButton.UP_PLUS)
+            assertEquals(listOf(HandlebarCursorAction.BACK), synchronized(actions) { actions.toList() })
+
+            // Opposite press flushes previous single immediately, then fires second after window
+            synchronized(actions) { actions.clear() }
+            detector.onPress(HandlebarButton.UP_PLUS)
+            sleepMs(15L)
+            detector.onPress(HandlebarButton.DOWN_MINUS)
+            assertEquals(listOf(HandlebarCursorAction.MOVE_PREV), synchronized(actions) { actions.toList() })
+            sleepMs(140L)
+            assertEquals(
+                listOf(HandlebarCursorAction.MOVE_PREV, HandlebarCursorAction.MOVE_NEXT),
+                synchronized(actions) { actions.toList() },
+            )
+        } finally {
+            detector.cancel()
+            job.cancel()
+        }
     }
 }

@@ -39,6 +39,7 @@ vendor/
 keystore.properties
 
 # --- Local test/emulator scratch (NEVER commit) ---
+.agents/
 userlog/
 ccu/
 tools/jdk*/
