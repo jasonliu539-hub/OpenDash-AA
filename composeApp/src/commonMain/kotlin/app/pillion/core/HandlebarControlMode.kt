@@ -35,6 +35,122 @@ enum class HandlebarCursorAction {
     BACK,
 }
 
+enum class AaCursorZone {
+    /** Locked to the 3 right-hand dock icons (App 1, App 2, All Apps / Drawer). */
+    RIGHT_DOCK,
+    /** Inside the All Apps drawer: full AA rotary navigation until Select or Back returns to RIGHT_DOCK. */
+    APP_DRAWER,
+}
+
+sealed class AaNavigationEffect {
+    /** Move/show the cyan highlight box on right-dock [slotIndex] (0=top app, 1=middle app, 2=all apps). */
+    data class HighlightDockSlot(val slotIndex: Int) : AaNavigationEffect()
+    /** Tap right-dock [slotIndex] (and hide the highlight box). If [enterAppDrawer] is true, switch to rotary drawer mode. */
+    data class TapDockSlot(val slotIndex: Int, val enterAppDrawer: Boolean) : AaNavigationEffect()
+    /** Move native AA rotary focus inside the All Apps drawer (`delta = -1` or `+1`). */
+    data class RotaryStep(val delta: Int) : AaNavigationEffect()
+    /** Press DPAD_CENTER inside the All Apps drawer and return to RIGHT_DOCK mode. */
+    data object DrawerSelectAndReturnToDock : AaNavigationEffect()
+    /** Press BACK and return to RIGHT_DOCK mode (hiding any dock highlight). */
+    data object BackAndReturnToDock : AaNavigationEffect()
+}
+
+/**
+ * Pure state machine implementing rider-requested 2-zone Android Auto handlebar control:
+ * - In [AaCursorZone.RIGHT_DOCK] (default inside any app): `▲`/`▼` only cycles the 4 right-hand dock icons
+ *   (0 = top app, 1 = middle app, 2 = all apps / split-screen, 3 = Gemini voice); double-press `▼` confirms
+ *   (taps that icon); confirming slot 2 enters [AaCursorZone.APP_DRAWER].
+ * - In [AaCursorZone.APP_DRAWER]: `▲`/`▼` drives native AA rotary focus across all apps / cards;
+ *   double-press `▼` confirms (`DPAD_CENTER`) and immediately returns to [AaCursorZone.RIGHT_DOCK];
+ *   double-press `▲` sends `BACK` and immediately returns to [AaCursorZone.RIGHT_DOCK].
+ */
+class AaDockFocusController(
+    private val dockSlotCount: Int = DEFAULT_DOCK_SLOT_COUNT,
+    private val drawerSlotIndex: Int = DEFAULT_DRAWER_SLOT_INDEX,
+    private val highlightTimeoutMs: Long = DEFAULT_HIGHLIGHT_TIMEOUT_MS,
+) {
+    private val lock = Any()
+    private var zone: AaCursorZone = AaCursorZone.RIGHT_DOCK
+    private var selectedSlot: Int = 0
+    private var lastHighlightAtMs: Long = 0L
+
+    val currentZone: AaCursorZone
+        get() = synchronized(lock) { zone }
+
+    /** Returns the active dock slot `0..2` if the highlight should be drawn right now, or `null` if hidden. */
+    fun activeHighlightSlot(nowMs: Long = nowMs()): Int? = synchronized(lock) {
+        if (zone != AaCursorZone.RIGHT_DOCK || lastHighlightAtMs == 0L) return null
+        if (nowMs - lastHighlightAtMs > highlightTimeoutMs) {
+            lastHighlightAtMs = 0L
+            return null
+        }
+        selectedSlot
+    }
+
+    fun onAction(action: HandlebarCursorAction, nowMs: Long = nowMs()): AaNavigationEffect = synchronized(lock) {
+        when (zone) {
+            AaCursorZone.RIGHT_DOCK -> {
+                val visible = lastHighlightAtMs != 0L && (nowMs - lastHighlightAtMs <= highlightTimeoutMs)
+                when (action) {
+                    HandlebarCursorAction.MOVE_NEXT -> {
+                        selectedSlot = if (!visible) 0 else (selectedSlot + 1) % dockSlotCount
+                        lastHighlightAtMs = nowMs
+                        AaNavigationEffect.HighlightDockSlot(selectedSlot)
+                    }
+                    HandlebarCursorAction.MOVE_PREV -> {
+                        selectedSlot = if (!visible) dockSlotCount - 1 else (selectedSlot - 1 + dockSlotCount) % dockSlotCount
+                        lastHighlightAtMs = nowMs
+                        AaNavigationEffect.HighlightDockSlot(selectedSlot)
+                    }
+                    HandlebarCursorAction.SELECT -> {
+                        val slot = selectedSlot.coerceIn(0, dockSlotCount - 1)
+                        lastHighlightAtMs = 0L
+                        val enterDrawer = slot == drawerSlotIndex
+                        if (enterDrawer) {
+                            zone = AaCursorZone.APP_DRAWER
+                        }
+                        AaNavigationEffect.TapDockSlot(slotIndex = slot, enterAppDrawer = enterDrawer)
+                    }
+                    HandlebarCursorAction.BACK -> {
+                        lastHighlightAtMs = 0L
+                        AaNavigationEffect.BackAndReturnToDock
+                    }
+                }
+            }
+            AaCursorZone.APP_DRAWER -> {
+                when (action) {
+                    HandlebarCursorAction.MOVE_PREV -> AaNavigationEffect.RotaryStep(-1)
+                    HandlebarCursorAction.MOVE_NEXT -> AaNavigationEffect.RotaryStep(+1)
+                    HandlebarCursorAction.SELECT -> {
+                        zone = AaCursorZone.RIGHT_DOCK
+                        lastHighlightAtMs = 0L
+                        AaNavigationEffect.DrawerSelectAndReturnToDock
+                    }
+                    HandlebarCursorAction.BACK -> {
+                        zone = AaCursorZone.RIGHT_DOCK
+                        lastHighlightAtMs = 0L
+                        AaNavigationEffect.BackAndReturnToDock
+                    }
+                }
+            }
+        }
+    }
+
+    fun reset() {
+        synchronized(lock) {
+            zone = AaCursorZone.RIGHT_DOCK
+            selectedSlot = 0
+            lastHighlightAtMs = 0L
+        }
+    }
+
+    companion object {
+        const val DEFAULT_DOCK_SLOT_COUNT = 4
+        const val DEFAULT_DRAWER_SLOT_INDEX = 2
+        const val DEFAULT_HIGHLIGHT_TIMEOUT_MS = 5_000L
+    }
+}
+
 /**
  * Distinguishes single-press vs double-press on the two Yamaha handlebar buttons (`+` / `-`)
  * with immediate flush when the opposite button is pressed so alternating navigation stays snappy.

@@ -6,6 +6,27 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.4] - 2027-01-02
+
+### Fixed
+- **Aligned 4-slot right-dock coordinates.** Expanded the right-hand AA dock cursor to all 4 icons
+  (App 1 `0.42`, App 2 `0.58`, All Apps / Split-screen `0.735`, Gemini voice `0.88`, X centered at
+  `0.955`) so the highlight box and tap targets match the real Android Auto Coolwalk dock precisely.
+- **Reliable return to OpenDash-AA after auto-toggling AA Head Unit Server.** Slowed down
+  `AaServerAccessibilityService.finishTaskAfterDelay` (450 ms commit wait + 380 ms post-Back settle
+  delay + 550 ms foreground verification retry) so Android 14–16 no longer drops the transition back
+  to `MainActivity`.
+
+## [0.5.3] - 2027-01-02
+
+### Improved
+- **2-Zone Smart Right-Dock + App Drawer Handlebar Control.** While inside any Android Auto app (e.g.,
+  Google Maps or Spotify), handlebar `▲`/`▼` now locks strictly to the 3 right-hand dock icons with a
+  crisp cyan highlight box (never wandering into map buttons). Double-press `▼` confirms (taps the
+  highlighted dock icon); confirming slot 3 (All Apps) automatically switches `▲`/`▼` to full Android
+  Auto drawer rotary navigation, and double-press `▼` (enter app) or `▲` (back) automatically returns
+  control to the right dock.
+
 ## [0.5.2] - 2027-01-01
 
 ### Added

@@ -2,7 +2,12 @@ package app.pillion.android.aa
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.util.Log
+import android.view.MotionEvent
 import app.pillion.core.ScreenSource
 import app.pillion.core.display.DashContentMode
 import app.pillion.core.display.DashViewportSpec
@@ -12,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +47,7 @@ internal class AaDashScreenSource(
     onAaServerWedged: (() -> Unit)? = null,
     onAaServerClosed: (() -> Unit)? = null,
     onRoadNameChanged: ((String) -> Unit)? = null,
+    private val dockHighlightSlotProvider: (() -> Int?)? = null,
 ) : ScreenSource {
 
     private val appContext = context.applicationContext
@@ -95,6 +102,16 @@ internal class AaDashScreenSource(
     private val calibrationRenderer = CalibrationFrameRenderer()
     private val jpegEncoder = AdaptiveJpegEncoder(initialJpegPolicy)
     private var captureScratchBitmap: Bitmap? = null
+    private val dockHighlightFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(52, 56, 189, 248) // subtle cyan glow
+    }
+    private val dockHighlightStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        color = Color.rgb(56, 189, 248) // crisp sky-cyan ring
+    }
+    private val dockHighlightRect = RectF()
 
     private val _previewBitmap = MutableStateFlow<Bitmap?>(null)
     val previewBitmap: StateFlow<Bitmap?> = _previewBitmap.asStateFlow()
@@ -238,6 +255,48 @@ internal class AaDashScreenSource(
         }
     }
 
+    /** Tap one of the 3 fixed right-hand Android Auto dock icons (0=top app, 1=middle app, 2=all apps). */
+    fun tapRightDockSlot(slotIndex: Int, focusDrawerAfterTap: Boolean = false) {
+        if (contentMode != DashContentMode.ANDROID_AUTO) return
+        val centerY = RIGHT_DOCK_SLOT_CENTERS_Y[slotIndex.coerceIn(0, RIGHT_DOCK_SLOT_CENTERS_Y.lastIndex)]
+        sourceScope.launch {
+            aaClient.sendSafeAreaTouch(
+                actionMasked = MotionEvent.ACTION_DOWN,
+                actionIndex = 0,
+                pointers = listOf(Triple(0, RIGHT_DOCK_CENTER_X, centerY)),
+            )
+            delay(42L)
+            aaClient.sendSafeAreaTouch(
+                actionMasked = MotionEvent.ACTION_UP,
+                actionIndex = 0,
+                pointers = listOf(Triple(0, RIGHT_DOCK_CENTER_X, centerY)),
+            )
+            if (focusDrawerAfterTap) {
+                delay(280L)
+                aaClient.sendRotaryDelta(+1)
+            }
+        }
+    }
+
+    private fun drawDockHighlightIfActive(bmp: Bitmap) {
+        val slot = dockHighlightSlotProvider?.invoke() ?: return
+        if (slot !in RIGHT_DOCK_SLOT_CENTERS_Y.indices) return
+        val usable = safeArea.usableContentRect(bmp.width, bmp.height)
+        val left = usable.left + usable.width * RIGHT_DOCK_BOX_LEFT_X
+        val right = usable.left + usable.width * RIGHT_DOCK_BOX_RIGHT_X
+        val centerY = usable.top + usable.height * RIGHT_DOCK_SLOT_CENTERS_Y[slot]
+        val halfH = usable.height * RIGHT_DOCK_BOX_HALF_H
+        dockHighlightRect.set(
+            left.coerceIn(1f, bmp.width - 2f),
+            (centerY - halfH).coerceIn(1f, bmp.height - 2f),
+            right.coerceIn(2f, bmp.width - 1f),
+            (centerY + halfH).coerceIn(2f, bmp.height - 1f),
+        )
+        val canvas = Canvas(bmp)
+        canvas.drawRoundRect(dockHighlightRect, 8f, 8f, dockHighlightFillPaint)
+        canvas.drawRoundRect(dockHighlightRect, 8f, 8f, dockHighlightStrokePaint)
+    }
+
     override fun latestFrame(): ByteArray? {
         val w = viewportWidth
         val h = viewportHeight
@@ -261,6 +320,7 @@ internal class AaDashScreenSource(
                     expectedHeight = h,
                 ) ?: return null
                 captureScratchBitmap = frameBmp
+                drawDockHighlightIfActive(frameBmp)
                 jpegEncoder.encode(frameBmp, expectedWidth = w, expectedHeight = h)
             }
         }
@@ -296,5 +356,13 @@ internal class AaDashScreenSource(
 
     companion object {
         private const val TAG = "PillionAA-Source"
+        // Normalized coordinates inside the active (un-margined) Android Auto canvas for the
+        // 4 right-hand Coolwalk dock icons (measured on 480x234 / 1280x720@256dpi Yamaha TFT):
+        // 0 = Top App, 1 = Second App, 2 = All Apps / Split-screen, 3 = Gemini / Assistant.
+        private const val RIGHT_DOCK_CENTER_X = 0.955f
+        private const val RIGHT_DOCK_BOX_LEFT_X = 0.908f
+        private const val RIGHT_DOCK_BOX_RIGHT_X = 0.996f
+        private const val RIGHT_DOCK_BOX_HALF_H = 0.068f
+        private val RIGHT_DOCK_SLOT_CENTERS_Y = floatArrayOf(0.42f, 0.58f, 0.735f, 0.88f)
     }
 }

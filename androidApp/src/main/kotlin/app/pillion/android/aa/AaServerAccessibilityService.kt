@@ -184,7 +184,8 @@ class AaServerAccessibilityService : AccessibilityService() {
     private fun finishTaskAfterDelay(task: PendingTask, dismissPopupFirst: Boolean) {
         task.completing = true
         mainHandler.removeCallbacks(pollRunnable)
-        // Give Android Auto ~220ms to commit starting/stopping HeadUnitServerService before backing out
+        // Give Android Auto ample time (~450ms) to dismiss its overflow popup and commit
+        // starting/stopping HeadUnitServerService before navigating back to OpenDash-AA.
         mainHandler.postDelayed({
             pendingTask = null
             if (dismissPopupFirst) {
@@ -193,23 +194,40 @@ class AaServerAccessibilityService : AccessibilityService() {
             mainHandler.postDelayed({
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 if (task.returnToPillion) {
-                    runCatching {
-                        val backIntent = Intent(applicationContext, MainActivity::class.java).apply {
-                            if (task.action == TargetAction.STOP_SERVER) {
-                                action = app.pillion.android.CaptureService.ACTION_RETURN_HOME
+                    // Wait for GLOBAL_ACTION_BACK animation to settle so Android 14+ does not
+                    // drop or race the startActivity(MainActivity) transition.
+                    mainHandler.postDelayed({
+                        launchReturnToOpenDash(task.action)
+                        // Safety verification: if still on AA Settings (or not back in our app),
+                        // retry bringing MainActivity to front once after 550ms.
+                        mainHandler.postDelayed({
+                            val activePkg = rootInActiveWindow?.packageName?.toString().orEmpty()
+                            if (activePkg != applicationContext.packageName) {
+                                Logger.d("aa-auto: still in '$activePkg' after return; retrying MainActivity launch")
+                                launchReturnToOpenDash(task.action)
                             }
-                            addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                            )
-                        }
-                        startActivity(backIntent)
-                    }
+                        }, 550L)
+                    }, 380L)
                 }
-            }, if (dismissPopupFirst) 160L else 70L)
-        }, 220L)
+            }, if (dismissPopupFirst) 300L else 120L)
+        }, 450L)
+    }
+
+    private fun launchReturnToOpenDash(action: TargetAction) {
+        runCatching {
+            val backIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                if (action == TargetAction.STOP_SERVER) {
+                    this.action = app.pillion.android.CaptureService.ACTION_RETURN_HOME
+                }
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
+            }
+            startActivity(backIntent)
+        }
     }
 
     override fun onInterrupt() = Unit

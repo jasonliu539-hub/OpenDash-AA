@@ -1,5 +1,8 @@
 package app.pillion
 
+import app.pillion.core.AaCursorZone
+import app.pillion.core.AaDockFocusController
+import app.pillion.core.AaNavigationEffect
 import app.pillion.core.ByteChannel
 import app.pillion.core.DashSize
 import app.pillion.core.HandlebarButton
@@ -284,5 +287,54 @@ class DisplaySafeAreaFleetTest {
             detector.cancel()
             job.cancel()
         }
+    }
+
+    @Test
+    fun aa_dock_focus_controller_locks_to_right_dock_and_switches_to_drawer_on_slot_2() {
+        val ctrl = AaDockFocusController(dockSlotCount = 4, drawerSlotIndex = 2, highlightTimeoutMs = 5_000L)
+        assertEquals(AaCursorZone.RIGHT_DOCK, ctrl.currentZone)
+        assertEquals(null, ctrl.activeHighlightSlot(nowMs = 1_000L))
+
+        // First MOVE_NEXT wakes slot 0, then 1, then 2 (All Apps), then 3 (Gemini)
+        assertEquals(AaNavigationEffect.HighlightDockSlot(0), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_000L))
+        assertEquals(AaNavigationEffect.HighlightDockSlot(1), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_100L))
+        assertEquals(AaNavigationEffect.HighlightDockSlot(2), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_200L))
+        assertEquals(AaNavigationEffect.HighlightDockSlot(3), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_250L))
+        // Tapping slot 3 (Gemini) stays in RIGHT_DOCK
+        assertEquals(
+            AaNavigationEffect.TapDockSlot(slotIndex = 3, enterAppDrawer = false),
+            ctrl.onAction(HandlebarCursorAction.SELECT, 1_280L),
+        )
+        assertEquals(AaCursorZone.RIGHT_DOCK, ctrl.currentZone)
+
+        // Move to slot 2 (All Apps) and select -> transitions into APP_DRAWER
+        assertEquals(AaNavigationEffect.HighlightDockSlot(0), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_300L))
+        assertEquals(AaNavigationEffect.HighlightDockSlot(1), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_310L))
+        assertEquals(AaNavigationEffect.HighlightDockSlot(2), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_320L))
+        assertEquals(
+            AaNavigationEffect.TapDockSlot(slotIndex = 2, enterAppDrawer = true),
+            ctrl.onAction(HandlebarCursorAction.SELECT, 1_340L),
+        )
+        assertEquals(AaCursorZone.APP_DRAWER, ctrl.currentZone)
+        assertEquals(null, ctrl.activeHighlightSlot(1_350L))
+
+        // Inside APP_DRAWER: +/- emits rotary steps
+        assertEquals(AaNavigationEffect.RotaryStep(+1), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 1_400L))
+        assertEquals(AaNavigationEffect.RotaryStep(-1), ctrl.onAction(HandlebarCursorAction.MOVE_PREV, 1_500L))
+
+        // Confirming an app in APP_DRAWER selects it and automatically returns to RIGHT_DOCK
+        assertEquals(
+            AaNavigationEffect.DrawerSelectAndReturnToDock,
+            ctrl.onAction(HandlebarCursorAction.SELECT, 1_600L),
+        )
+        assertEquals(AaCursorZone.RIGHT_DOCK, ctrl.currentZone)
+
+        // Back inside an app: +/- again controls only the right dock (slot 0..3)
+        assertEquals(AaNavigationEffect.HighlightDockSlot(0), ctrl.onAction(HandlebarCursorAction.MOVE_NEXT, 2_000L))
+        assertEquals(
+            AaNavigationEffect.TapDockSlot(slotIndex = 0, enterAppDrawer = false),
+            ctrl.onAction(HandlebarCursorAction.SELECT, 2_100L),
+        )
+        assertEquals(AaCursorZone.RIGHT_DOCK, ctrl.currentZone)
     }
 }
