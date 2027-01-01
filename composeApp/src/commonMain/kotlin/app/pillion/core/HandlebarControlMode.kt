@@ -240,6 +240,6 @@ class HandlebarDoubleTapDetector(
     }
 
     companion object {
-        const val DEFAULT_DOUBLE_TAP_WINDOW_MS = 420L
+        const val DEFAULT_DOUBLE_TAP_WINDOW_MS = 600L
     }
 }

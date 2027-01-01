@@ -22,6 +22,7 @@ import android.view.KeyEvent
 import app.pillion.MainActivity
 import app.pillion.android.aa.AaDashScreenSource
 import app.pillion.android.aa.AaServerAccessibilityService
+import app.pillion.core.AaCursorZone
 import app.pillion.core.AaDockFocusController
 import app.pillion.core.AaNavigationEffect
 import app.pillion.core.CastMode
@@ -85,6 +86,8 @@ class CaptureService : Service() {
         dispatchAaCursorAction(action)
     }
     @Volatile private var aaModeUsedInSession = false
+    @Volatile private var autoStartAttemptedInSession = false
+    @Volatile private var autoRestartAttemptedInSession = false
     @Volatile private var lastAutoStartRequestMs = 0L
     @Volatile private var lastAutoRestartRequestMs = 0L
 
@@ -180,8 +183,13 @@ class CaptureService : Service() {
         )
         swapHandlebarMedia = intent?.getBooleanExtra(EXTRA_SWAP_HANDLEBAR_MEDIA, false) ?: false
         aaModeUsedInSession = contentMode == DashContentMode.ANDROID_AUTO
+        autoStartAttemptedInSession = false
+        autoRestartAttemptedInSession = false
         lastAutoStartRequestMs = 0L
         lastAutoRestartRequestMs = 0L
+        AaServerAccessibilityService.onDeveloperModeMissing = {
+            _aaStatusText.value = "請先在 Android Auto 設定最下方連點「版本」10 次開啟開發人員模式"
+        }
 
         val (initialViewport, fixedOverride) = when (val strategy = modelSpec.viewportStrategy) {
             is ViewportResolutionStrategy.Fixed ->
@@ -221,6 +229,10 @@ class CaptureService : Service() {
                 } else {
                     null
                 }
+            },
+            isInAppDrawerProvider = {
+                handlebarControlMode == HandlebarControlMode.AA_CURSOR &&
+                    aaDockFocusController.currentZone == AaCursorZone.APP_DRAWER
             },
         )
         aaSource = source
@@ -286,11 +298,15 @@ class CaptureService : Service() {
         val now = android.os.SystemClock.elapsedRealtime()
         when (action) {
             AaServerAccessibilityService.TargetAction.START_SERVER -> {
-                if (now - lastAutoStartRequestMs < 14_000L) return
+                // Limit to 1 automatic attempt per session so a phone without AA Developer Mode
+                // never loops and hijacks the user's screen every 14 seconds.
+                if (autoStartAttemptedInSession || now - lastAutoStartRequestMs < 14_000L) return
+                autoStartAttemptedInSession = true
                 lastAutoStartRequestMs = now
             }
             AaServerAccessibilityService.TargetAction.RESTART_SERVER -> {
-                if (now - lastAutoRestartRequestMs < 18_000L) return
+                if (autoRestartAttemptedInSession || now - lastAutoRestartRequestMs < 18_000L) return
+                autoRestartAttemptedInSession = true
                 lastAutoRestartRequestMs = now
             }
             else -> return
@@ -424,6 +440,7 @@ class CaptureService : Service() {
         autoStartAaEnabled = intent.getBooleanExtra(EXTRA_AUTO_START_AA, autoStartAaEnabled)
         if (contentMode == DashContentMode.ANDROID_AUTO) {
             aaModeUsedInSession = true
+            autoStartAttemptedInSession = false
             lastAutoStartRequestMs = 0L // allow fresh auto-start when user switches back to AA mode
         }
         autoStopAaOnExit = intent.getBooleanExtra(EXTRA_AUTO_STOP_AA, autoStopAaOnExit)
@@ -662,7 +679,16 @@ class CaptureService : Service() {
         stopSelf()
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // If the user swipes OpenDash-AA away from Recents while AA settings automation is running,
+        // cancel it immediately so it never keeps hijacking the screen in the background.
+        AaServerAccessibilityService.cancelPendingTask()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        AaServerAccessibilityService.onDeveloperModeMissing = null
+        AaServerAccessibilityService.cancelPendingTask()
         if (!ownsSession) {
             scope.cancel()
             super.onDestroy()

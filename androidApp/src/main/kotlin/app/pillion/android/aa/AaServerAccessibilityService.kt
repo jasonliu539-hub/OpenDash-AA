@@ -146,8 +146,18 @@ class AaServerAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. Otherwise find and click the top-right 3-dots "More options" / "更多選項" / "其他選項" button
-        if (now - task.overflowClickedAtMs >= OVERFLOW_RETRY_MS && task.overflowAttempts < 8) {
+        // 2. Otherwise find and click the top-right 3-dots "More options" / "更多選項" / "其他選項" button.
+        // If we already opened the overflow menu MAX_OVERFLOW_ATTEMPTS times and still didn't find
+        // the Head Unit Server item, AA Developer Mode is almost certainly not enabled yet — stop
+        // immediately and return to OpenDash-AA instead of hijacking the screen!
+        if (task.overflowAttempts >= MAX_OVERFLOW_ATTEMPTS && now - task.overflowClickedAtMs >= 900L) {
+            Logger.d("aa-auto: Head Unit Server menu item missing after ${task.overflowAttempts} overflow opens (AA Developer Mode not enabled); disarming and returning")
+            Log.w(TAG, "AA Developer Mode appears disabled (server menu item missing); aborting automation")
+            onDeveloperModeMissing?.invoke()
+            finishTaskAfterDelay(task, dismissPopupFirst = true)
+            return
+        }
+        if (now - task.overflowClickedAtMs >= OVERFLOW_RETRY_MS && task.overflowAttempts < MAX_OVERFLOW_ATTEMPTS) {
             for (root in roots) {
                 val overflow = findOverflowMenuButton(root)
                 if (overflow != null && clickNodeOrAncestor(overflow)) {
@@ -349,9 +359,10 @@ class AaServerAccessibilityService : AccessibilityService() {
         const val AA_PACKAGE = "com.google.android.projection.gearhead"
         private const val AA_SETTINGS_ACTIVITY =
             "com.google.android.projection.gearhead.companion.settings.DefaultSettingsActivity"
-        private const val TASK_TIMEOUT_MS = 10_000L
+        private const val TASK_TIMEOUT_MS = 6_000L
         private const val POLL_INTERVAL_MS = 220L
         private const val OVERFLOW_RETRY_MS = 750L
+        private const val MAX_OVERFLOW_ATTEMPTS = 2
 
         private val SERVER_NOUNS = listOf(
             "資訊娛樂主機伺服器",
@@ -429,6 +440,7 @@ class AaServerAccessibilityService : AccessibilityService() {
 
         @Volatile private var instance: AaServerAccessibilityService? = null
         @Volatile private var pendingTask: PendingTask? = null
+        @Volatile var onDeveloperModeMissing: (() -> Unit)? = null
 
         private val _serviceConnected = MutableStateFlow(false)
         val serviceConnected: StateFlow<Boolean> = _serviceConnected.asStateFlow()
@@ -438,6 +450,16 @@ class AaServerAccessibilityService : AccessibilityService() {
                 val t = pendingTask ?: return false
                 return SystemClock.elapsedRealtime() <= t.deadlineMs
             }
+
+        /** Immediately disarm any pending AA settings automation so it never lingers in background. */
+        fun cancelPendingTask() {
+            val hadTask = pendingTask != null
+            pendingTask = null
+            instance?.mainHandler?.removeCallbacksAndMessages(null)
+            if (hadTask) {
+                Logger.d("aa-auto: pending task cancelled")
+            }
+        }
 
         /** Check Android system Settings.Secure in addition to live service connection. */
         fun isEnabledInSettings(context: Context): Boolean {

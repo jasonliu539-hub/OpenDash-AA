@@ -48,6 +48,7 @@ internal class AaDashScreenSource(
     onAaServerClosed: (() -> Unit)? = null,
     onRoadNameChanged: ((String) -> Unit)? = null,
     private val dockHighlightSlotProvider: (() -> Int?)? = null,
+    private val isInAppDrawerProvider: (() -> Boolean)? = null,
 ) : ScreenSource {
 
     private val appContext = context.applicationContext
@@ -110,6 +111,11 @@ internal class AaDashScreenSource(
         style = Paint.Style.STROKE
         strokeWidth = 3f
         color = Color.rgb(56, 189, 248) // crisp sky-cyan ring
+    }
+    private val drawerActiveBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        color = Color.rgb(245, 158, 11) // amber border indicating App Drawer control mode
     }
     private val dockHighlightRect = RectF()
 
@@ -272,16 +278,31 @@ internal class AaDashScreenSource(
                 pointers = listOf(Triple(0, RIGHT_DOCK_CENTER_X, centerY)),
             )
             if (focusDrawerAfterTap) {
-                delay(280L)
+                // Wait for AA App Drawer open animation to finish, wake rotary focus (lands on
+                // top-left OpenDash-AA Exit icon), then advance once to skip onto the first real app.
+                delay(480L)
+                aaClient.sendRotaryDelta(+1)
+                delay(160L)
                 aaClient.sendRotaryDelta(+1)
             }
         }
     }
 
     private fun drawDockHighlightIfActive(bmp: Bitmap) {
+        val usable = safeArea.usableContentRect(bmp.width, bmp.height)
+        if (isInAppDrawerProvider?.invoke() == true) {
+            dockHighlightRect.set(
+                (usable.left + 2f).coerceIn(1f, bmp.width - 2f),
+                (usable.top + 2f).coerceIn(1f, bmp.height - 2f),
+                (usable.left + usable.width * 0.902f).coerceIn(2f, bmp.width - 1f),
+                (usable.bottom - 2f).coerceIn(2f, bmp.height - 1f),
+            )
+            val canvas = Canvas(bmp)
+            canvas.drawRoundRect(dockHighlightRect, 8f, 8f, drawerActiveBorderPaint)
+            return
+        }
         val slot = dockHighlightSlotProvider?.invoke() ?: return
         if (slot !in RIGHT_DOCK_SLOT_CENTERS_Y.indices) return
-        val usable = safeArea.usableContentRect(bmp.width, bmp.height)
         val left = usable.left + usable.width * RIGHT_DOCK_BOX_LEFT_X
         val right = usable.left + usable.width * RIGHT_DOCK_BOX_RIGHT_X
         val centerY = usable.top + usable.height * RIGHT_DOCK_SLOT_CENTERS_Y[slot]

@@ -6,6 +6,33 @@ All notable changes to Pillion are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.6] - 2027-01-02
+
+### Fixed
+- **Stop AA Accessibility automation from hijacking the screen when AA Developer Mode is off.**
+  `AaServerAccessibilityService` now detects a missing Head Unit Server menu item after 2 overflow
+  opens (~1.5 s), immediately disarms and returns to OpenDash-AA with a clear status prompt, and
+  `CaptureService` limits automatic AA Settings launches to once per session and cancels any pending
+  automation on service stop or task removal.
+- **Prevent freeze when tapping the in-AA `OpenDash-AA` Exit icon.** `LocalAaClient` now keeps
+  `VIDEO_FOCUS_PROJECTED` when Android Auto requests `VIDEO_FOCUS_NATIVE` and reclaims projection
+  focus after `CHAN_VID MediaStop`, keeping the stream alive seamlessly without freezing.
+- **Clearer App Drawer mode indicator & smoother first-icon skip.** Increased App Drawer wake/skip
+  delays (`480 ms` + `160 ms`) so rotary focus reliably skips past the top-left `OpenDash-AA` icon,
+  and added an amber left-area border while in App Drawer control mode so riders can immediately tell
+  whether handlebar `▲`/`▼` controls the right dock (cyan box) or the App Drawer (amber border).
+
+## [0.5.5] - 2027-01-02
+
+### Fixed
+- **Snappier & more forgiving handlebar double-tap.** Dispatched incoming Yamaha handlebar commands
+  (`svc=51`/`52`) before acquiring the outbound socket write lock in `MirrorEngine` (eliminating
+  JPEG-frame write jitter) and widened the double-tap window from `420 ms` to `600 ms`.
+- **Auto-skip & freeze-proof `OpenDash-AA` exit icon in App Drawer.** Entering the Android Auto App
+  Drawer now automatically advances rotary focus past the top-left `OpenDash-AA` exit icon onto the
+  first real app; if the exit icon is still accidentally triggered (`ByeByeRequest USER_SELECTION`),
+  `LocalAaClient` now seamlessly auto-reconnects instead of shutting down and freezing the display.
+
 ## [0.5.4] - 2027-01-02
 
 ### Fixed

@@ -94,6 +94,7 @@ internal class LocalAaClient(
     @Volatile private var hadActiveProjectionInSession: Boolean = false
     @Volatile private var reconnectingForConfigChange: Boolean = false
     @Volatile private var serverSentExplicitShutdown: Boolean = false
+    @Volatile private var suppressShutdownUntilMs: Long = 0L
 
     private val _state = MutableStateFlow(State.IDLE)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -137,12 +138,18 @@ internal class LocalAaClient(
     private var decoderOutputThread: Thread? = null
     private val decoderLock = Any()
 
+    private fun isShutdownSuppressed(): Boolean =
+        reconnectingForConfigChange ||
+            SystemClock.elapsedRealtime() < suppressShutdownUntilMs ||
+            AaServerAccessibilityService.isAutomationInFlight
+
     fun start(scope: CoroutineScope, outputSurface: Surface) {
         if (workerJob != null) return
         running = true
         hadActiveProjectionInSession = false
         reconnectingForConfigChange = false
         serverSentExplicitShutdown = false
+        suppressShutdownUntilMs = 0L
         _state.value = State.WAITING_FOR_SERVER
         _statusText.value = "AA: Connecting to 127.0.0.1:$port…"
         workerJob = scope.launch(Dispatchers.IO) {
@@ -150,9 +157,7 @@ internal class LocalAaClient(
             while (running && isActive) {
                 try {
                     runSingleSession(outputSurface)
-                    if (running && serverSentExplicitShutdown && !reconnectingForConfigChange &&
-                        !AaServerAccessibilityService.isAutomationInFlight
-                    ) {
+                    if (running && serverSentExplicitShutdown && !isShutdownSuppressed()) {
                         Logger.d("aa-client: Head Unit Server closed projection cleanly; ending session")
                         running = false
                         notifyServerClosedAfterExit = true
@@ -160,9 +165,7 @@ internal class LocalAaClient(
                     }
                 } catch (e: ConnectException) {
                     if (running) {
-                        if (hadActiveProjectionInSession && !reconnectingForConfigChange &&
-                            !AaServerAccessibilityService.isAutomationInFlight
-                        ) {
+                        if (hadActiveProjectionInSession && !isShutdownSuppressed()) {
                             Logger.d("aa-client: Head Unit Server (127.0.0.1:$port) stopped after active session; returning home")
                             running = false
                             notifyServerClosedAfterExit = true
@@ -174,9 +177,7 @@ internal class LocalAaClient(
                     }
                 } catch (t: Throwable) {
                     if (running) {
-                        if (serverSentExplicitShutdown && !reconnectingForConfigChange &&
-                            !AaServerAccessibilityService.isAutomationInFlight
-                        ) {
+                        if (serverSentExplicitShutdown && !isShutdownSuppressed()) {
                             Logger.d("aa-client: Head Unit Server closed session; stopping")
                             running = false
                             notifyServerClosedAfterExit = true
@@ -190,7 +191,7 @@ internal class LocalAaClient(
                     releaseDecoder()
                 }
                 if (running && isActive) {
-                    val waitMs = if (reconnectingForConfigChange) 300L else 1200L
+                    val waitMs = if (reconnectingForConfigChange || SystemClock.elapsedRealtime() < suppressShutdownUntilMs) 300L else 1200L
                     reconnectingForConfigChange = false
                     delay(waitMs)
                 }
@@ -513,7 +514,7 @@ internal class LocalAaClient(
                     headerBuf[2] == 0xFF.toByte() && headerBuf[3] == 0xFF.toByte()
                 ) {
                     Logger.d("aa-client: AA server sent clean disconnect marker")
-                    if (!reconnectingForConfigChange) {
+                    if (!isShutdownSuppressed()) {
                         serverSentExplicitShutdown = true
                     }
                     break
@@ -663,7 +664,17 @@ internal class LocalAaClient(
                     sendProto(ssl, output, channel, Control.ControlMsgType.MESSAGE_AUDIO_FOCUS_NOTIFICATION_VALUE, resp)
                 }
                 Control.ControlMsgType.MESSAGE_BYEBYE_REQUEST_VALUE -> {
-                    if (!reconnectingForConfigChange) {
+                    val byeReq = runCatching {
+                        Control.ByeByeRequest.newBuilder().mergeFrom(body, bodyOffset, bodyLen).build()
+                    }.getOrNull()
+                    val isUserExitIcon = byeReq?.reason == Control.ByeByeReason.USER_SELECTION
+                    if (isUserExitIcon) {
+                        // Clicking the built-in "OpenDash-AA" exit icon in AA's App Drawer cannot exit
+                        // Yamaha's TFT map screen; treat it as a harmless no-op by auto-reconnecting.
+                        Logger.d("aa-client: ignoring in-AA Exit icon (ByeBye USER_SELECTION); auto-reconnecting seamlessly")
+                        reconnectingForConfigChange = true
+                        suppressShutdownUntilMs = SystemClock.elapsedRealtime() + EXIT_ICON_RECOVERY_WINDOW_MS
+                    } else if (!isShutdownSuppressed()) {
                         serverSentExplicitShutdown = true
                     }
                     val resp = Control.ByeByeResponse.newBuilder().build()
@@ -749,7 +760,23 @@ internal class LocalAaClient(
                         Logger.d("aa-client: CHAN_VID MediaStart sessionId=$videoSessionId cfgIdx=${start.configurationIndex} ackless=$videoAckless")
                     }
                     Media.MsgType.MEDIA_MESSAGE_STOP_VALUE -> {
-                        Logger.d("aa-client: CHAN_VID MediaStop")
+                        Logger.d("aa-client: CHAN_VID MediaStop — reclaiming VIDEO_FOCUS_PROJECTED")
+                        if (running && !reconnectingForConfigChange) {
+                            ioDispatchScope.launch {
+                                delay(180L)
+                                if (running && !reconnectingForConfigChange) {
+                                    val reclaim = Media.VideoFocusNotification.newBuilder()
+                                        .setMode(Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED)
+                                        .setUnsolicited(true)
+                                        .build()
+                                    enqueueProto(
+                                        CHAN_VID,
+                                        Media.MsgType.MEDIA_MESSAGE_VIDEO_FOCUS_NOTIFICATION_VALUE,
+                                        reclaim,
+                                    )
+                                }
+                            }
+                        }
                     }
                     Media.MsgType.MEDIA_MESSAGE_OPTIONS_VALUE -> Unit
                     Media.MsgType.MEDIA_MESSAGE_UPDATE_UI_CONFIG_REPLY_VALUE -> Unit
@@ -757,9 +784,15 @@ internal class LocalAaClient(
                         val req = Media.VideoFocusRequestNotification.newBuilder()
                             .mergeFrom(body, bodyOffset, bodyLen)
                             .build()
-                        val gain = req.mode == Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED
+                        val wantNative = req.mode != Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED
+                        if (wantNative) {
+                            // Tapping the built-in "OpenDash-AA" Exit icon inside AA requests VIDEO_FOCUS_NATIVE,
+                            // which would freeze the motorcycle TFT forever since NaviLite has no exit-to-dash command.
+                            // Keep VIDEO_FOCUS_PROJECTED so AA continues streaming seamlessly!
+                            Logger.d("aa-client: AA requested VIDEO_FOCUS_NATIVE (Exit icon); keeping VIDEO_FOCUS_PROJECTED")
+                        }
                         val focus = Media.VideoFocusNotification.newBuilder()
-                            .setMode(if (gain) Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED else Media.VideoFocusMode.VIDEO_FOCUS_NATIVE)
+                            .setMode(Media.VideoFocusMode.VIDEO_FOCUS_PROJECTED)
                             .setUnsolicited(false)
                             .build()
                         sendProto(ssl, output, CHAN_VID, Media.MsgType.MEDIA_MESSAGE_VIDEO_FOCUS_NOTIFICATION_VALUE, focus)
@@ -1240,6 +1273,7 @@ internal class LocalAaClient(
 
         private const val VERSION_READ_TIMEOUT_MS = 3_500
         private const val KEEPALIVE_INTERVAL_MS = 5_000L
+        private const val EXIT_ICON_RECOVERY_WINDOW_MS = 8_000L
 
         private const val CHAN_CTR = 0
         private const val CHAN_SEN = 1

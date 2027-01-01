@@ -330,6 +330,9 @@ class MirrorEngine(
     }
 
     private fun handleDashCommandFrame(frame: NaviFrameView) {
+        // Dispatch to app callbacks FIRST (before acquiring writeLock for protocol ACKs) so
+        // handlebar +/- double-tap detection never suffers socket-write jitter behind a JPEG frame.
+        runCatching { onDashCommand?.invoke(frame.serviceType, frame.payload) }
         when (frame.serviceType) {
             // Yamaha CCU locks out subsequent +/- handlebar presses until the phone replies with
             // MAP_ZOOM_LEVEL_UPDATE (svc=14). Keep current strictly between min and max so both
@@ -373,7 +376,6 @@ class MirrorEngine(
                 }
             }
         }
-        runCatching { onDashCommand?.invoke(frame.serviceType, frame.payload) }
     }
 
     private fun sendImage(jpeg: ByteArray) {
